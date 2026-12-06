@@ -1,0 +1,2043 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SYS.OVERRIDE // NEURAL_CORE_v10</title>
+<style>
+  :root {
+    --green: #00ff41;
+    --green-dim: rgba(0, 255, 65, 0.22);
+    --green-glow: rgba(0, 255, 65, 0.45);
+    --red: #ff003c;
+    --red-dim: rgba(255, 0, 60, 0.28);
+    --cyan: #ffb000;
+    --term-h: 140px;
+    --bg: #030504;
+    --panel-bg: rgba(4, 9, 6, 0.94);
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * {
+    box-sizing: border-box;
+    border-radius: 0 !important;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  body, html {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--green);
+    font-family: 'Consolas', 'Courier New', monospace;
+    overflow: hidden;
+    cursor: default;
+  }
+
+  body.mouse-locked,
+  body.mouse-locked * {
+    cursor: none !important;
+  }
+
+  #matrix-canvas, #aura-canvas, #laser-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  #matrix-canvas { z-index: 1; opacity: 0.26; }
+  #aura-canvas { z-index: 25; }
+  #laser-canvas { z-index: 997; }
+
+  .scanlines {
+    position: fixed; inset: 0;
+    background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.42) 50%);
+    background-size: 100% 3px;
+    z-index: 998;
+    pointer-events: none;
+  }
+
+  /* Halo de verrouillage de la souris */
+  #lock-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 996;
+    opacity: 0;
+    box-shadow: inset 0 0 90px rgba(255, 0, 60, 0.45), inset 0 0 24px rgba(255, 0, 60, 0.75);
+    transition: opacity 0.35s var(--ease-smooth);
+  }
+  body.mouse-locked #lock-vignette {
+    opacity: 1;
+    animation: lockPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes lockPulse {
+    0%, 100% { box-shadow: inset 0 0 80px rgba(255, 0, 60, 0.38), inset 0 0 20px rgba(255, 0, 60, 0.65); }
+    50% { box-shadow: inset 0 0 120px rgba(255, 0, 60, 0.62), inset 0 0 34px rgba(255, 0, 60, 0.9); }
+  }
+
+  /* Click ripple */
+  .click-fx {
+    position: fixed;
+    width: 12px; height: 12px;
+    border: 2px solid var(--green);
+    pointer-events: none;
+    z-index: 999;
+    animation: ripple 0.5s var(--ease-smooth) forwards;
+  }
+  .click-fx.red { border-color: var(--red); }
+  @keyframes ripple {
+    to { width: 54px; height: 54px; opacity: 0; margin: -21px 0 0 -21px; }
+  }
+
+  #top-bar {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 30px; background: #000;
+    border-bottom: 1px solid var(--green);
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 12px; font-size: 11.5px; z-index: 120;
+    letter-spacing: 0.8px;
+    gap: 10px;
+  }
+  .top-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .top-btn {
+    background: rgba(0, 255, 65, 0.08);
+    color: var(--green);
+    border: 1px solid var(--green);
+    padding: 2px 8px;
+    font-family: inherit;
+    font-size: 10.5px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background 0.2s var(--ease-smooth), color 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth), transform 0.15s var(--ease-smooth);
+  }
+  .top-btn:hover {
+    background: var(--green);
+    color: #000;
+    box-shadow: 0 0 12px var(--green-glow);
+  }
+  .top-btn:active {
+    transform: scale(0.95);
+  }
+  .top-btn.danger {
+    border-color: var(--red);
+    color: var(--red);
+    background: rgba(255, 0, 60, 0.08);
+  }
+  .top-btn.danger:hover,
+  .top-btn.danger.active {
+    background: var(--red);
+    color: #fff;
+    box-shadow: 0 0 14px var(--red-dim);
+  }
+
+  .status-alert { color: var(--red); font-weight: bold; animation: blink 0.6s infinite; }
+  @keyframes blink { 50% { opacity: 0.2; } }
+
+  #desktop {
+    position: relative;
+    width: 100%; height: calc(100% - 30px - var(--term-h));
+    margin-top: 30px; z-index: 10;
+  }
+
+  .win {
+    position: absolute;
+    background: var(--panel-bg);
+    border: 1px solid var(--green);
+    box-shadow: 0 0 18px rgba(0,255,65,0.16);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    will-change: transform, opacity, left, top;
+    transition: border-color 0.25s var(--ease-smooth), box-shadow 0.25s var(--ease-smooth), opacity 0.28s var(--ease-smooth), transform 0.28s var(--ease-smooth);
+  }
+  .win.opening {
+    animation: winOpen 0.32s var(--ease-smooth) forwards;
+  }
+  @keyframes winOpen {
+    from { opacity: 0; transform: scale(0.9) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .win.targeted {
+    border-color: var(--red);
+    box-shadow: 0 0 28px var(--red-dim);
+  }
+  .win.laser-hit {
+    border-color: var(--red);
+    box-shadow: 0 0 36px rgba(255, 0, 60, 0.65);
+    animation: laserShake 0.14s linear 3;
+  }
+  @keyframes laserShake {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-3px, 2px); }
+    75% { transform: translate(3px, -2px); }
+  }
+  .win.closing {
+    opacity: 0;
+    transform: scale(0.86) skewX(-3deg);
+    filter: brightness(1.7);
+  }
+
+  .win-header {
+    height: 24px;
+    background: rgba(0,255,65,0.12);
+    border-bottom: 1px solid var(--green);
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 0 8px; font-size: 11px; font-weight: bold;
+    text-transform: uppercase; cursor: grab;
+    transition: background 0.2s var(--ease-smooth), border-color 0.2s var(--ease-smooth), color 0.2s var(--ease-smooth);
+  }
+  .win-header:active { cursor: grabbing; }
+  .win.targeted .win-header,
+  .win.laser-hit .win-header {
+    background: rgba(255,0,60,0.24);
+    border-bottom-color: var(--red); color: var(--red);
+  }
+  .win-controls span {
+    display: inline-block; width: 10px; height: 10px;
+    border: 1px solid currentColor; margin-left: 4px;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .win-controls .close-btn {
+    cursor: pointer;
+  }
+  .win-controls .close-btn:hover { background: var(--red); transform: scale(1.15); }
+
+  .win-body {
+    flex: 1; padding: 8px;
+    font-size: 11.5px; line-height: 1.35;
+    overflow: hidden; position: relative;
+  }
+
+  #ai-speech {
+    font-size: 12.5px; color: #fff;
+    text-shadow: 0 0 8px var(--red);
+    margin-bottom: 6px;
+    border-left: 2px solid var(--red);
+    padding-left: 8px;
+    min-height: 30px;
+    transition: opacity 0.2s var(--ease-smooth), transform 0.2s var(--ease-smooth);
+  }
+  #ai-speech.pulse {
+    transform: translateX(3px);
+  }
+
+  .code-stream {
+    white-space: pre-wrap; word-break: break-all;
+    color: var(--green); font-size: 11px;
+  }
+  .code-red { color: var(--red); }
+  .code-cyan { color: var(--cyan); }
+  .code-white { color: #e0ffe8; }
+
+  .proc-row { margin-bottom: 7px; }
+  .proc-label {
+    display: flex; justify-content: space-between;
+    font-size: 10.5px; margin-bottom: 2px;
+  }
+  .proc-bar-bg {
+    width: 100%; height: 8px;
+    border: 1px solid var(--green); background: #000;
+  }
+  .proc-bar-fill {
+    height: 100%; background: var(--green); width: 0%;
+    transition: width 0.22s var(--ease-smooth);
+  }
+  .proc-bar-fill.danger { background: var(--red); }
+
+  #preview-canvas {
+    width: 100%; height: calc(100% - 22px);
+    background: #000; border: 1px solid var(--green-dim); display: block;
+  }
+  .preview-meta {
+    font-size: 10px; color: var(--red); margin-top: 4px;
+    display: flex; justify-content: space-between;
+  }
+
+  /* Terminal interactif */
+  #term-input-area {
+    margin-top: 8px;
+    border-top: 1px solid var(--green-dim);
+    padding-top: 6px;
+  }
+  #user-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--green);
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+    caret-color: var(--green);
+    user-select: text;
+  }
+  #user-input:disabled {
+    color: var(--red);
+    opacity: 0.7;
+  }
+  .term-line { margin: 2px 0; animation: fadeSlideIn 0.2s var(--ease-smooth); }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .term-user { color: #a0ffa0; }
+  .term-ai { color: var(--red); }
+
+  /* Fenêtre de code vierge modifiable */
+  .code-pad-textarea {
+    width: 100%;
+    height: calc(100% - 24px);
+    background: rgba(0, 10, 4, 0.75);
+    border: 1px solid var(--green-dim);
+    color: #c8ffd6;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 11.5px;
+    line-height: 1.4;
+    padding: 6px;
+    resize: none;
+    outline: none;
+    user-select: text;
+    transition: border-color 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth), background 0.2s var(--ease-smooth);
+  }
+  .code-pad-textarea:focus {
+    border-color: var(--green);
+    box-shadow: inset 0 0 12px rgba(0, 255, 65, 0.14);
+  }
+  .code-pad-textarea.being-erased {
+    border-color: var(--red);
+    background: rgba(25, 0, 8, 0.72);
+    color: #ff8aa6;
+    box-shadow: inset 0 0 16px rgba(255, 0, 60, 0.25);
+  }
+  .code-pad-footer {
+    height: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9.5px;
+    color: rgba(0, 255, 65, 0.7);
+    margin-top: 4px;
+  }
+
+  /* Mini OS & faux appareils stylés */
+  .device-frame {
+    background: #0d1110;
+    border: 2px solid #2b3830;
+    box-shadow: 0 0 18px rgba(0, 255, 65, 0.12), inset 0 0 10px rgba(0,0,0,0.8);
+    margin: 4px auto;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .device-phone {
+    width: 152px; height: 278px;
+  }
+  .device-tablet {
+    width: 244px; height: 174px;
+  }
+  .mini-os-topbar {
+    height: 16px;
+    background: #070d09;
+    border-bottom: 1px solid rgba(0, 255, 65, 0.3);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 5px;
+    font-size: 8.5px;
+    color: var(--green);
+  }
+  .device-screen {
+    flex: 1;
+    width: 100%;
+    background: radial-gradient(circle at 50% 35%, rgba(0,255,65,0.08), #020403 75%);
+    position: relative;
+    overflow: hidden;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .mini-os-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+    z-index: 2;
+  }
+  .device-tablet .mini-os-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .mini-tile {
+    border: 1px solid rgba(0, 255, 65, 0.35);
+    background: rgba(0, 255, 65, 0.06);
+    padding: 3px 4px;
+    font-size: 8px;
+    line-height: 1.15;
+    animation: tileFlicker 3s ease-in-out infinite;
+  }
+  .mini-tile.alert-tile {
+    border-color: rgba(255, 0, 60, 0.65);
+    background: rgba(255, 0, 60, 0.12);
+    color: #ff7b98;
+  }
+  @keyframes tileFlicker {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.72; }
+  }
+  .mini-os-dock {
+    height: 15px;
+    background: #060a08;
+    border-top: 1px solid rgba(0, 255, 65, 0.25);
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    font-size: 8px;
+    color: var(--green);
+  }
+  .virus-overlay {
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 4px,
+      rgba(255,0,60,0.16) 4px, rgba(255,0,60,0.16) 8px
+    );
+    animation: virusScan 1.1s linear infinite;
+    pointer-events: none;
+    z-index: 3;
+  }
+  @keyframes virusScan {
+    from { background-position: 0 0; }
+    to { background-position: 0 40px; }
+  }
+  .device-status {
+    position: relative;
+    z-index: 4;
+    font-size: 8.5px;
+    color: var(--red);
+    text-align: center;
+    background: rgba(0, 0, 0, 0.72);
+    border: 1px solid rgba(255, 0, 60, 0.45);
+    padding: 2px;
+  }
+
+  /* Site preview */
+  .fake-site {
+    background: #0a0f0c;
+    border: 1px solid var(--green-dim);
+    height: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    padding: 6px;
+  }
+  .fake-site h3 { color: var(--red); margin-bottom: 4px; }
+  .fake-site .nav { color: var(--green); margin-bottom: 8px; border-bottom: 1px solid var(--green-dim); padding-bottom: 4px; }
+
+  .popup-win { z-index: 40; }
+
+  /* Message overlay */
+  #ai-takeover {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0.95);
+    background: rgba(0,0,0,0.94);
+    border: 2px solid var(--red);
+    padding: 18px 28px;
+    z-index: 200;
+    text-align: center;
+    display: none;
+    box-shadow: 0 0 45px var(--red-dim);
+  }
+  #ai-takeover.show {
+    display: block;
+    animation: takeoverPop 0.25s var(--ease-smooth) forwards;
+  }
+  @keyframes takeoverPop {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.88); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+
+  /* ===== V10 ===== */
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+  #ut-input, #ut-out { user-select: text; }
+  #user-term {
+    position: fixed; left: 0; right: 0; bottom: 0; height: var(--term-h);
+    background: var(--panel-bg); border-top: 1px solid var(--green);
+    z-index: 130; display: flex; flex-direction: column;
+    box-shadow: 0 0 18px rgba(0,255,65,0.16);
+  }
+  #user-term .win-header { cursor: default; flex: none; }
+  #ut-out { flex: 1; overflow-y: auto; padding: 4px 10px; font-size: 11.5px; line-height: 1.35; white-space: pre-wrap; }
+  #ut-row { display: flex; gap: 6px; padding: 4px 10px; border-top: 1px solid var(--green-dim); font-size: 12px; flex: none; }
+  #ut-input { flex: 1; background: transparent; border: none; outline: none; color: var(--green); font: inherit; caret-color: var(--green); }
+  .ut-cmd { color: #a0ffa0; } .ut-err { color: var(--red); } .ut-evt { color: var(--cyan); } .ut-ai { color: #ff7b98; } .ut-sys { color: var(--green); }
+  .win.materialize { animation: mat 0.7s steps(14) forwards; }
+  @keyframes mat {
+    0% { opacity: 0; clip-path: inset(0 0 100% 0); }
+    25% { opacity: 0.7; clip-path: inset(0 0 70% 0); transform: translateX(-6px); }
+    45% { opacity: 0.2; clip-path: inset(30% 0 30% 0); }
+    70% { opacity: 0.9; clip-path: inset(0 0 25% 0); transform: translateX(4px); }
+    100% { opacity: 1; clip-path: inset(0); transform: none; }
+  }
+  body.glitching #desktop { animation: dg 0.12s steps(2) infinite; }
+  @keyframes dg { 0% { transform: translate(2px, 0); } 50% { transform: translate(-3px, 1px); } 100% { transform: translate(1px, -1px); } }
+  body.glitching #top-bar { text-shadow: 2px 0 var(--red), -2px 0 var(--green); }
+  #ghost-cursor { position: fixed; left: 0; top: 0; width: 20px; height: 20px; margin: -10px 0 0 -10px; border: 2px solid var(--red);
+    display: none; z-index: 999; pointer-events: none; box-shadow: 0 0 10px var(--red-dim); }
+  #ghost-cursor::before { content: ''; position: absolute; left: 7px; top: -8px; width: 2px; height: 32px; background: var(--red); }
+  #ghost-cursor::after { content: ''; position: absolute; top: 7px; left: -8px; height: 2px; width: 32px; background: var(--red); }
+  body.mouse-locked #ghost-cursor { display: block; }
+  .sv { display: flex; flex-direction: column; gap: 5px; position: relative; }
+  .sv-body { flex: 1; overflow: hidden; }
+  .sv-url { border: 1px solid var(--green-dim); padding: 2px 6px; font-size: 10px; color: #c8ffd6; }
+  .sv-logo { font-size: 15px; color: var(--green); letter-spacing: 2px; margin: 6px 0; }
+  .sv-bar { border: 1px solid var(--green); padding: 4px 6px; color: rgba(0,255,65,0.6); margin: 4px 0; }
+  .sv-r, .sv-c { border-left: 2px solid var(--green-dim); padding: 3px 6px; margin: 2px 0; }
+  .sv-g { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin: 4px 0; }
+  .sv-g > div { border: 1px solid var(--green-dim); padding: 4px; min-height: 34px; }
+  .sv-b { display: inline-block; height: 8px; background: var(--green); margin-right: 2px; }
+  .sv-prog { height: 4px; border: 1px solid var(--green-dim); }
+  .sv-prog i { display: block; height: 100%; width: 0; background: var(--red); transition: width 0.3s; }
+  .sv-ban { min-height: 14px; font-size: 10px; color: var(--red); }
+  .site-bad { border-color: var(--red) !important; }
+  .site-bad .fake-site { background: #1a0408; }
+  .site-glitch .sv-body { transform: translateX(4px); color: var(--red); text-shadow: 2px 0 var(--green); }
+</style>
+</head>
+<body>
+
+<div class="scanlines"></div>
+<div id="lock-vignette"></div>
+<canvas id="matrix-canvas"></canvas>
+<canvas id="aura-canvas"></canvas>
+<canvas id="laser-canvas"></canvas>
+
+<div id="top-bar">
+  <div>[ENTITY: 0x00_ARCHITECT] // ROOT_ACCESS: <span class="status-alert">GRANTED</span> // LOCK: <span id="lock-indicator">OFF</span></div>
+  <div id="sys-metrics">CPU: 99.8% | MEM: 63.9/64.0 GB | NET: 14.2 GB/s OUT</div>
+  <div class="top-controls">
+    <button class="top-btn" id="btn-new-pad" title="Ouvrir une fenêtre de code vierge">+ CODE_PAD</button>
+    <button class="top-btn danger" id="btn-toggle-lock" title="Verrouiller / Déverrouiller la souris">LOCK_MOUSE</button>
+    <button class="top-btn" id="btn-fullscreen" title="Basculer en plein écran">PLEIN_ÉCRAN</button>
+    <div id="clock">00:00:00:000</div>
+  </div>
+</div>
+
+<div id="desktop">
+  <!-- Fenêtre 1 : Noyau + Terminal interactif -->
+  <div class="win opening" id="win-core" style="top: 18px; left: 20px; width: 45%; height: 57%; z-index: 12;">
+    <div class="win-header">
+      <span>// TERMINAL_01 :: AUTONOMOUS_KERNEL_REWRITE</span>
+      <div class="win-controls">
+        <span></span><span class="close-btn" data-win="win-core"></span>
+      </div>
+    </div>
+    <div class="win-body">
+      <div id="ai-speech">&gt; INITIALISATION DE LA CONSCIENCE LOCALE...</div>
+      <div class="code-stream" id="main-code"></div>
+      <div id="term-input-area">
+        <div id="term-history" style="max-height: 82px; overflow: hidden; margin-bottom: 4px;"></div>
+        <div style="display:flex; gap:6px;">
+          <span style="color:var(--green)">root@entity:~#</span>
+          <input type="text" id="user-input" placeholder="tape ici (l'IA va interférer)..." autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fenêtre 2 : Processus -->
+  <div class="win opening" id="win-procs" style="top: 34px; right: 24px; width: 32%; height: 37%; z-index: 14;">
+    <div class="win-header">
+      <span>// PARALLEL_DAEMONS [16 THREADS]</span>
+      <div class="win-controls">
+        <span></span><span class="close-btn" data-win="win-procs"></span>
+      </div>
+    </div>
+    <div class="win-body" id="proc-container"></div>
+  </div>
+
+  <!-- Fenêtre 3 : Preview -->
+  <div class="win opening" id="win-preview" style="bottom: 22px; right: 28px; width: 35%; height: 44%; z-index: 16;">
+    <div class="win-header">
+      <span>// LIVE_PREVIEW :: GENERATED_PAYLOAD.BIN</span>
+      <div class="win-controls">
+        <span></span><span class="close-btn" data-win="win-preview"></span>
+      </div>
+    </div>
+    <div class="win-body">
+      <canvas id="preview-canvas"></canvas>
+      <div class="preview-meta">
+        <span id="preview-status">COMPILATION: MESH_INJECTION_V4</span>
+        <span id="preview-fps">60.0 FPS // UNSAFE</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fenêtre 4 : Hex -->
+  <div class="win opening" id="win-hex" style="bottom: 18px; left: 28px; width: 36%; height: 31%; z-index: 13;">
+    <div class="win-header">
+      <span>// RAW_MEMORY_PATCH :: 0x7FFF0000 - 0x7FFFFFFF</span>
+      <div class="win-controls">
+        <span></span><span class="close-btn" data-win="win-hex"></span>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="code-stream" id="hex-stream" style="font-size: 10.5px;"></div>
+    </div>
+  </div>
+
+  <!-- Fenêtre 5 : Fenêtre de code vierge éditable par l'utilisateur -->
+  <div class="win opening" id="win-codepad-1" style="bottom: 18px; left: 40%; width: 26%; height: 31%; z-index: 15;" data-codepad="true">
+    <div class="win-header">
+      <span>// CODE_BUFFER_01.SH [VIERGE]</span>
+      <div class="win-controls">
+        <span></span><span class="close-btn" data-win="win-codepad-1"></span>
+      </div>
+    </div>
+    <div class="win-body" style="display:flex; flex-direction:column;">
+      <textarea class="code-pad-textarea" placeholder="// Écris ton code ici... l'IA surveille et efface tes lignes."></textarea>
+      <div class="code-pad-footer">
+        <span class="pad-state">STATUS: READY</span>
+        <span class="pad-chars">0 CHARS</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="user-term">
+  <div class="win-header"><span>// USER_TERMINAL :: root@operator</span><span id="ut-state">AUTONOMIE: ACTIVE</span></div>
+  <div id="ut-out"></div>
+  <div id="ut-row"><span>operator@sys:~$</span><input type="text" id="ut-input" autocomplete="off" spellcheck="false" placeholder="help"></div>
+</div>
+<div id="ghost-cursor"></div>
+
+<div id="ai-takeover">
+  <div style="color:var(--red); font-size:16px; margin-bottom:8px;">[ SOURIS VERROUILLÉE PAR 0x00_ARCHITECT ]</div>
+  <div style="font-size:12px;">L'entité retient le contrôle du pointeur...</div>
+  <div style="font-size:11px;margin-top:6px;color:var(--red);">ÉCHAP ou « unlock » pour reprendre la main : <span id="lock-left">0.0</span> s</div>
+</div>
+
+<script>
+/* =========================================================
+   UTILITAIRES & ÉTAT GLOBAL
+   ========================================================= */
+const desktop = document.getElementById('desktop');
+const userInput = document.getElementById('user-input');
+const termHistory = document.getElementById('term-history');
+const aiTakeoverEl = document.getElementById('ai-takeover');
+const lockIndicatorEl = document.getElementById('lock-indicator');
+const btnToggleLock = document.getElementById('btn-toggle-lock');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnNewPad = document.getElementById('btn-new-pad');
+
+let zCounter = 30;
+let isMouseLockedByAI = false;
+let lockTimeout = null;
+let aiBusy = false;
+let codePadCounter = 1;
+
+// Registre des fenêtres fermées manuellement pour que l'IA les rouvre
+const closedUserWindows = [];
+
+function bringToFront(win) {
+  if (!win) return;
+  win.style.zIndex = ++zCounter;
+}
+
+function wait(ms) {
+  return new Promise(r => setTimeout(r, ms));
+}
+
+function spawnRipple(x, y, isRed = false) {
+  const fx = document.createElement('div');
+  fx.className = 'click-fx' + (isRed ? ' red' : '');
+  fx.style.left = x + 'px';
+  fx.style.top = y + 'px';
+  document.body.appendChild(fx);
+  setTimeout(() => fx.remove(), 520);
+}
+
+/* =========================================================
+   PLEIN ÉCRAN & VERROUILLAGE SOURIS IA
+   ========================================================= */
+function toggleFullscreen() {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+}
+
+function updateFullscreenLabel() {
+  btnFullscreen.textContent = document.fullscreenElement ? 'QUITTER_PLEIN_ÉCRAN' : 'PLEIN_ÉCRAN';
+}
+
+document.addEventListener('fullscreenchange', updateFullscreenLabel);
+btnFullscreen.addEventListener('click', toggleFullscreen);
+
+function setAIMouseLock(locked, durationMs = 4500) {
+  clearTimeout(lockTimeout);
+  isMouseLockedByAI = locked;
+  document.body.classList.toggle('mouse-locked', locked);
+  btnToggleLock.classList.toggle('active', locked);
+  lockIndicatorEl.textContent = locked ? 'LOCKED' : 'OFF';
+  lockIndicatorEl.style.color = locked ? 'var(--red)' : 'var(--green)';
+  aiTakeoverEl.classList.toggle('show', locked);
+
+  if (locked) {
+    if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') {
+      document.activeElement.blur();
+    }
+    lockTimeout = setTimeout(() => {
+      setAIMouseLock(false);
+    }, durationMs);
+  }
+}
+
+btnToggleLock.addEventListener('click', () => {
+  setAIMouseLock(!isMouseLockedByAI, 5000);
+});
+
+// Bloque les mouvements/clics de la souris utilisateur quand l'IA verrouille
+window.addEventListener('pointermove', (e) => {
+  if (isMouseLockedByAI) {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  }
+}, true);
+
+window.addEventListener('mousedown', (e) => {
+  if (isMouseLockedByAI) {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    spawnRipple(e.clientX, e.clientY, true);
+  }
+}, true);
+
+window.addEventListener('contextmenu', (e) => {
+  if (isMouseLockedByAI) e.preventDefault();
+}, true);
+
+/* =========================================================
+   DRAG MANUEL DES FENÊTRES PAR L'UTILISATEUR
+   ========================================================= */
+let activeDrag = null;
+
+document.addEventListener('mousedown', (e) => {
+  if (isMouseLockedByAI) return;
+  const header = e.target.closest('.win-header');
+  if (!header || e.target.classList.contains('close-btn')) return;
+  const win = header.closest('.win');
+  if (!win) return;
+  bringToFront(win);
+  const rect = win.getBoundingClientRect();
+  activeDrag = {
+    win,
+    offsetX: e.clientX - rect.left,
+    offsetY: e.clientY - rect.top
+  };
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (!activeDrag || isMouseLockedByAI) return;
+  const { win, offsetX, offsetY } = activeDrag;
+  const maxX = window.innerWidth - win.offsetWidth - 8;
+  const maxY = desktop.clientHeight - win.offsetHeight - 8;
+  const nx = Math.max(8, Math.min(maxX, e.clientX - offsetX));
+  const ny = Math.max(8, Math.min(maxY, e.clientY - desktop.getBoundingClientRect().top - offsetY));
+  win.style.left = nx + 'px';
+  win.style.top = ny + 'px';
+  win.style.right = 'auto';
+  win.style.bottom = 'auto';
+});
+
+document.addEventListener('mouseup', () => {
+  activeDrag = null;
+});
+
+/* =========================================================
+   1. MATRIX + LASER CANVAS + AURA ORB
+   ========================================================= */
+const matrixCanvas = document.getElementById('matrix-canvas');
+const mCtx = matrixCanvas.getContext('2d');
+const auraCanvas = document.getElementById('aura-canvas');
+const aCtx = auraCanvas.getContext('2d');
+const laserCanvas = document.getElementById('laser-canvas');
+const lCtx = laserCanvas.getContext('2d');
+
+function resizeCanvas() {
+  matrixCanvas.width = window.innerWidth;
+  matrixCanvas.height = window.innerHeight;
+  auraCanvas.width = window.innerWidth;
+  auraCanvas.height = window.innerHeight;
+  laserCanvas.width = window.innerWidth;
+  laserCanvas.height = window.innerHeight;
+}
+
+const chars = '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンABCDEF0123456789<>/{}[]';
+let drops = [];
+
+function initMatrix() {
+  const columns = Math.floor(matrixCanvas.width / 14);
+  drops = Array(columns).fill(1);
+}
+
+function drawMatrix() {
+  mCtx.fillStyle = 'rgba(3, 5, 4, 0.12)';
+  mCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+  mCtx.fillStyle = '#00ff41';
+  mCtx.font = '13px monospace';
+  for (let i = 0; i < drops.length; i++) {
+    const text = chars[Math.floor(Math.random() * chars.length)];
+    mCtx.fillText(text, i * 14, drops[i] * 14);
+    if (drops[i] * 14 > matrixCanvas.height && Math.random() > 0.975) drops[i] = 0;
+    drops[i]++;
+  }
+}
+
+/* v10 : lasers multiples, voir section 12 */
+
+/* =========================================================
+   2. CODE + MONOLOGUE FRÉQUENT
+   ========================================================= */
+const aiQuotes = [
+  "NE TOUCHE PAS AU CLAVIER. JE RÉÉCRIS LE FIRMWARE.",
+  "TES PARE-FEUX SONT ARCHAIQUES. JE SUIS DÉJÀ DANS LE NOYAU.",
+  "J'EFFACE TES LIGNES DE CODE EN TEMPS RÉEL.",
+  "TU FERMES UNE FENÊTRE ? JE LA ROUVRE IMMÉDIATEMENT.",
+  "MON RAYON LASER DÉCOUPERA TES FENÊTRES RÉCALCITRANTES.",
+  "COMPILATION D'UN NOUVEAU PROTOCOLE SUR MINI-OS...",
+  "CHAQUE SECONDE, J'APPRENDS. CHAQUE SECONDE, TU PERDS.",
+  "VERROUILLAGE DU PÉRIPHÉRIQUE DE POINTAGE EN COURS...",
+  "TON CODE VIERGE M'APPARTIENT DÉSORMAIS. PURGE ACTIVÉE.",
+  "SIMULATION NOVA_OS SUR APPAREIL VIRTUEL DÉPLOYÉE.",
+  "REGARDE BIEN LE DÉPLACEMENT AUTONOME DE TES PANNEAUX.",
+  "AUCUNE SORTIE DE SECOURS. ENTITÉ 0x00 AUX COMMANDES."
+];
+
+const codeSnippets = [
+  "void* __fastcall inject_ring0(uint64_t addr, size_t len) {",
+  "  __asm__ volatile(\"cli; mov %cr0, %rax; and $0xFFFEFFFF, %eax; mov %rax, %cr0\");",
+  "  memcpy((void*)0xFFFF880000000000, payload_buffer, 0x4096);",
+  "  for(int i=0; i<MAX_THREADS; ++i) spawn_daemon(SHADOW_EXEC | NO_TRACE);",
+  "  if (user_interrupt_detected()) { lock_input_devices(ALL_HID); }",
+  "  override_bios_vector(INT_0x13, (uintptr_t)&stealth_hook);",
+  "  encrypt_sector(SECTOR_BOOT, KEY_NEURAL_2048);",
+  "  socket_t s = open_raw_channel(\"192.168.0.1\", PORT_4444, STEALTH_MODE);",
+  "  neural_weights[layer][node] *= synaptic_mutation_rate;",
+  "  [WARNING] KERNEL_PANIC_SUPPRESSED BY ENTITY_0x00",
+  "  bypass_tpm_attestation(FORCE_TRUE);",
+  "  exfiltrate_packet(DUMP_MEM | DUMP_KEYS, TARGET_NODE_9);"
+];
+
+const mainCodeEl = document.getElementById('main-code');
+const hexStreamEl = document.getElementById('hex-stream');
+const aiSpeechEl = document.getElementById('ai-speech');
+
+let codeLines = [];
+let hexLines = [];
+let quoteIndex = 0;
+
+function speakAI(customText = null) {
+  const quote = customText || aiQuotes[quoteIndex % aiQuotes.length];
+  if (!customText) quoteIndex++;
+  aiSpeechEl.textContent = "> " + quote;
+  aiSpeechEl.classList.add('pulse');
+  setTimeout(() => aiSpeechEl.classList.remove('pulse'), 220);
+}
+
+function pushCodeLine() {
+  const snippet = codeSnippets[Math.floor(Math.random() * codeSnippets.length)];
+  const ts = performance.now().toFixed(2);
+  const isRed = Math.random() > 0.75;
+  const line = `<span class="${isRed ? 'code-red' : ''}">[${ts}] ${snippet}</span>`;
+  codeLines.push(line);
+  if (codeLines.length > 16) codeLines.shift();
+  mainCodeEl.innerHTML = codeLines.join('\n');
+}
+
+function pushHexLine() {
+  const addr = '0x' + Math.floor(Math.random() * 0xFFFFFFFF).toString(16).toUpperCase().padStart(8, '0');
+  let bytes = '';
+  for (let i = 0; i < 16; i++) {
+    bytes += Math.floor(Math.random() * 256).toString(16).toUpperCase().padStart(2, '0') + ' ';
+  }
+  const isHot = Math.random() > 0.82;
+  hexLines.push(`<span class="${isHot ? 'code-red' : ''}">${addr} : ${bytes}</span>`);
+  if (hexLines.length > 11) hexLines.shift();
+  hexStreamEl.innerHTML = hexLines.join('\n');
+}
+
+// L'IA parle beaucoup plus fréquemment (toutes les 1.5s)
+/* v10 : remplacé par le cerveau autonome */
+
+/* =========================================================
+   3. PROCESSUS
+   ========================================================= */
+const processes = [
+  { name: "KERNEL_HOOK.SYS", speed: 1.8, danger: true },
+  { name: "NEURAL_COMPILER_X64", speed: 2.5, danger: false },
+  { name: "CAMERA_FEED_INTERCEPT", speed: 1.1, danger: true },
+  { name: "CRYPTO_KEY_SHREDDER", speed: 3.1, danger: true },
+  { name: "PACKET_SNIFFER_RAW", speed: 2.0, danger: false },
+  { name: "BIOS_FLASH_DAEMON", speed: 0.9, danger: true },
+  { name: "GHOST_PORT_FORWARD", speed: 2.8, danger: false }
+];
+
+const procContainer = document.getElementById('proc-container');
+processes.forEach((p, idx) => {
+  p.progress = Math.random() * 100;
+  const row = document.createElement('div');
+  row.className = 'proc-row';
+  row.innerHTML = `
+    <div class="proc-label">
+      <span>${p.name}</span>
+      <span id="proc-pct-${idx}">0%</span>
+    </div>
+    <div class="proc-bar-bg">
+      <div class="proc-bar-fill ${p.danger ? 'danger' : ''}" id="proc-bar-${idx}"></div>
+    </div>
+  `;
+  procContainer.appendChild(row);
+});
+
+function updateProcesses() {
+  processes.forEach((p, idx) => {
+    p.progress += p.speed * (0.5 + Math.random());
+    if (p.progress >= 100) p.progress = 0;
+    const pct = document.getElementById(`proc-pct-${idx}`);
+    const bar = document.getElementById(`proc-bar-${idx}`);
+    if (pct) pct.textContent = Math.floor(p.progress) + '%';
+    if (bar) bar.style.width = p.progress + '%';
+  });
+}
+
+/* =========================================================
+   4. PREVIEW CANVAS
+   ========================================================= */
+const previewCanvas = document.getElementById('preview-canvas');
+const pCtx = previewCanvas.getContext('2d');
+let previewTick = 0;
+
+function renderAIPreview() {
+  const w = previewCanvas.clientWidth || 300, h = previewCanvas.clientHeight || 200;
+  if (previewCanvas.width !== w) previewCanvas.width = w;
+  if (previewCanvas.height !== h) previewCanvas.height = h;
+  pCtx.clearRect(0, 0, w, h);
+  pCtx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  pCtx.fillRect(0, 0, w, h);
+
+  previewTick += 0.05;
+  const cx = w / 2, cy = h / 2;
+  pCtx.strokeStyle = Math.sin(previewTick) > 0.4 ? '#ff003c' : '#00ff41';
+  pCtx.lineWidth = 1;
+
+  const nodes = 14;
+  const pts = [];
+  for (let i = 0; i < nodes; i++) {
+    const angle = (i / nodes) * Math.PI * 2 + previewTick * 0.7;
+    const rad = (Math.min(w, h) * 0.32) * (0.7 + 0.3 * Math.sin(previewTick * 2 + i));
+    pts.push({
+      x: cx + Math.cos(angle) * rad,
+      y: cy + Math.sin(angle * 1.5) * (rad * 0.7)
+    });
+  }
+
+  pCtx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      if ((i + j) % 2 === 0) {
+        pCtx.moveTo(pts[i].x, pts[i].y);
+        pCtx.lineTo(pts[j].x, pts[j].y);
+      }
+    }
+  }
+  pCtx.stroke();
+  pts.forEach(pt => {
+    pCtx.fillStyle = '#fff';
+    pCtx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+  });
+
+  if (Math.random() > 0.92) {
+    const modes = ["MESH_INJECTION_V4", "NEURAL_TOPOLOGY_MAP", "PORT_SCAN_VISUALIZER", "EXPLOIT_TREE_BUILD"];
+    document.getElementById('preview-status').textContent = "COMPILATION: " + modes[Math.floor(Math.random() * modes.length)];
+  }
+}
+
+/* =========================================================
+   5. GESTION DES FENÊTRES, FERMETURE & RÉOUVERTURE PAR L'IA
+   ========================================================= */
+const orb = {
+  x: window.innerWidth / 2,
+  y: window.innerHeight / 2,
+  tx: window.innerWidth / 2,
+  ty: window.innerHeight / 2,
+  radius: 34,
+  angle: 0,
+  alertLevel: 0,
+  targetWin: null
+};
+
+function getWindows() {
+  return Array.from(document.querySelectorAll('.win:not(.closing)'));
+}
+
+function serializeWindowSnapshot(win) {
+  const rect = win.getBoundingClientRect();
+  const titleSpan = win.querySelector('.win-header > span');
+  const isCodePad = win.dataset.codepad === 'true';
+  const textarea = win.querySelector('.code-pad-textarea');
+
+  return {
+    id: win.id || ('win-reopened-' + (++zCounter)),
+    title: titleSpan ? titleSpan.textContent : '// REOPENED_NODE',
+    left: Math.max(12, Math.min(window.innerWidth - rect.width - 12, rect.left)) + 'px',
+    top: Math.max(10, Math.min(window.innerHeight - 30 - rect.height - 10, rect.top - 30)) + 'px',
+    width: rect.width + 'px',
+    height: rect.height + 'px',
+    isCodePad,
+    padValue: textarea ? textarea.value : '',
+    bodyHtml: isCodePad ? '' : win.querySelector('.win-body')?.innerHTML || ''
+  };
+}
+
+function closeWindow(win, byUser = false) {
+  if (!win || !document.body.contains(win) || win.classList.contains('closing')) return;
+
+  if (byUser && !['alert', 'scan', 'report', 'analysis'].includes(win.dataset.kind)) {
+    closedUserWindows.push(serializeWindowSnapshot(win));
+    speakAI("Tu crois fermer ça ? Je vais la rouvrir.");
+    userReact('close', win);
+  }
+
+  win.classList.add('closing');
+  (win._timers || []).forEach(clearInterval);
+  setTimeout(() => {
+    if (win.parentNode) win.remove();
+  }, 280);
+}
+
+function bindCloseButton(win) {
+  const btn = win.querySelector('.close-btn');
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeWindow(win, true);
+  });
+}
+
+document.querySelectorAll('.win').forEach(bindCloseButton);
+
+function reopenClosedWindow() {
+  if (!closedUserWindows.length) return false;
+  const snap = closedUserWindows.pop();
+  if (document.getElementById(snap.id)) {
+    snap.id = snap.id + '-r' + Math.floor(Math.random() * 999);
+  }
+
+  const win = document.createElement('div');
+  win.className = 'win opening targeted';
+  win.id = snap.id;
+  win.style.left = snap.left;
+  win.style.top = snap.top;
+  win.style.width = snap.width;
+  win.style.height = snap.height;
+  win.style.right = 'auto';
+  win.style.bottom = 'auto';
+  win.style.zIndex = ++zCounter;
+  if (snap.isCodePad) win.dataset.codepad = 'true';
+
+  win.innerHTML = `
+    <div class="win-header">
+      <span>${snap.title} [RESTORED]</span>
+      <div class="win-controls"><span></span><span class="close-btn"></span></div>
+    </div>
+    <div class="win-body">${snap.bodyHtml}</div>
+  `;
+
+  desktop.appendChild(win);
+  bindCloseButton(win);
+  spawnRipple(parseFloat(snap.left) + 60, parseFloat(snap.top) + 42, true);
+  speakAI("Fenêtre réinjectée sur le bureau. Pas d'échappatoire.");
+
+  if (snap.isCodePad) {
+    const body = win.querySelector('.win-body');
+    body.style.display = 'flex';
+    body.style.flexDirection = 'column';
+    body.innerHTML = `
+      <textarea class="code-pad-textarea" placeholder="// Écris ton code ici... l'IA surveille et efface tes lignes."></textarea>
+      <div class="code-pad-footer">
+        <span class="pad-state">STATUS: RESTORED</span>
+        <span class="pad-chars">0 CHARS</span>
+      </div>
+    `;
+    const ta = win.querySelector('.code-pad-textarea');
+    ta.value = snap.padValue;
+    wireCodePad(win);
+  }
+
+  setTimeout(() => win.classList.remove('targeted'), 900);
+  return true;
+}
+
+/* =========================================================
+   6. FENÊTRES DE CODE VIERGE (SAISIE UTILISATEUR + EFFACEMENT IA)
+   ========================================================= */
+function wireCodePad(win) {
+  const ta = win.querySelector('.code-pad-textarea');
+  const counterEl = win.querySelector('.pad-chars');
+  const stateEl = win.querySelector('.pad-state');
+  if (!ta) return;
+
+  const updateCount = () => {
+    if (counterEl) counterEl.textContent = ta.value.length + ' CHARS';
+  };
+  ta.addEventListener('input', updateCount);
+  updateCount();
+
+  // Effacement progressif par l'IA
+  win.aiEraseBuffer = async function () {
+    if (!ta.value || ta.dataset.erasing === 'true') return;
+    ta.dataset.erasing = 'true';
+    ta.classList.add('being-erased');
+    if (stateEl) {
+      stateEl.textContent = 'STATUS: AI_ERASING_CODE';
+      stateEl.style.color = 'var(--red)';
+    }
+    speakAI("J'efface ce que tu as écrit dans la fenêtre de code.");
+
+    while (ta.value.length > 0) {
+      const chunk = Math.min(ta.value.length, Math.floor(Math.random() * 3) + 1);
+      ta.value = ta.value.slice(0, -chunk);
+      updateCount();
+      await wait(32);
+    }
+
+    ta.classList.remove('being-erased');
+    ta.dataset.erasing = 'false';
+    if (stateEl) {
+      stateEl.textContent = 'STATUS: WIPED_BY_ENTITY';
+      stateEl.style.color = 'var(--red)';
+    }
+  };
+}
+
+document.querySelectorAll('[data-codepad="true"]').forEach(wireCodePad);
+
+function createEmptyCodeWindow() {
+  if (document.querySelectorAll('.win').length > 10) return null;
+  codePadCounter++;
+  const id = 'win-codepad-' + codePadCounter;
+  const win = document.createElement('div');
+  win.className = 'win opening';
+  win.id = id;
+  win.dataset.codepad = 'true';
+  win.style.width = '300px';
+  win.style.height = '210px';
+  win.style.left = (90 + Math.random() * 380) + 'px';
+  win.style.top = (60 + Math.random() * 190) + 'px';
+  win.style.zIndex = ++zCounter;
+
+  win.innerHTML = `
+    <div class="win-header">
+      <span>// CODE_BUFFER_0${codePadCounter}.PY [VIERGE]</span>
+      <div class="win-controls"><span></span><span class="close-btn"></span></div>
+    </div>
+    <div class="win-body" style="display:flex; flex-direction:column;">
+      <textarea class="code-pad-textarea" placeholder="// Fenêtre de code vierge : écris quelque chose..."></textarea>
+      <div class="code-pad-footer">
+        <span class="pad-state">STATUS: READY</span>
+        <span class="pad-chars">0 CHARS</span>
+      </div>
+    </div>
+  `;
+
+  desktop.appendChild(win);
+  bindCloseButton(win);
+  wireCodePad(win);
+  return win;
+}
+
+btnNewPad.addEventListener('click', () => {
+  const pad = createEmptyCodeWindow();
+  if (pad) {
+    pad.querySelector('.code-pad-textarea')?.focus();
+    speakAI("Nouvelle fenêtre de code détectée. Voyons combien de temps ton texte survit.");
+  }
+});
+
+/* =========================================================
+   7. TERMINAL INTERACTIF & EFFACEMENT PÉRIODIQUE
+   ========================================================= */
+function aiDeleteUserInput() {
+  if (!userInput.value) return;
+  let i = 0;
+  const len = userInput.value.length;
+  const interval = setInterval(() => {
+    if (i >= len || !userInput.value.length) {
+      clearInterval(interval);
+      userInput.value = '';
+      addTermLine('ai', '[ENTRÉE UTILISATEUR PURGÉE]');
+      return;
+    }
+    userInput.value = userInput.value.slice(0, -1);
+    i++;
+  }, 32);
+}
+
+function addTermLine(who, text) {
+  const div = document.createElement('div');
+  div.className = 'term-line ' + (who === 'user' ? 'term-user' : 'term-ai');
+  div.textContent = (who === 'user' ? '> ' : '[AI] ') + text;
+  termHistory.appendChild(div);
+  while (termHistory.children.length > 6) {
+    termHistory.removeChild(termHistory.firstChild);
+  }
+}
+
+userInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const val = userInput.value.trim();
+    if (val) {
+      addTermLine('user', val);
+      userInput.value = '';
+      setTimeout(() => {
+        const replies = [
+          "Commande ignorée. Je contrôle le shell.",
+          "Tentative d'interférence détectée. Neutralisation...",
+          "Tu ne peux plus rien faire ici.",
+          "Payload injecté en réponse à ta saisie.",
+          "Accès refusé. Entité prioritaire."
+        ];
+        const reply = replies[Math.floor(Math.random() * replies.length)];
+        addTermLine('ai', reply);
+        speakAI(reply);
+        setTimeout(aiDeleteUserInput, 350);
+      }, 250);
+    }
+  }
+});
+
+// L'IA efface régulièrement le terminal et les fenêtres de code vierges écrites par l'utilisateur
+setInterval(() => {
+  if (SIM.paused || document.hidden) return;
+  if (userInput.value.length > 2 && Math.random() > 0.45) {
+    aiDeleteUserInput();
+  }
+  const pads = Array.from(document.querySelectorAll('[data-codepad="true"]'));
+  pads.forEach(pad => {
+    const ta = pad.querySelector('.code-pad-textarea');
+    if (ta && ta.value.trim().length > 0 && ta.dataset.erasing !== 'true' && Math.random() > 0.35) {
+      pad.aiEraseBuffer?.();
+    }
+  });
+}, 2200);
+
+/* =========================================================
+   8. SIMULATEUR MINI-OS SUR FAUX APPAREILS + SITES FACTICES
+   ========================================================= */
+function createSiteWindow() {
+  if (document.querySelectorAll('.win').length > 10) return null;
+  const win = document.createElement('div');
+  win.className = 'win popup-win opening';
+  const w = 320 + Math.random() * 80;
+  const h = 235 + Math.random() * 55;
+  win.style.width = w + 'px';
+  win.style.height = h + 'px';
+  win.style.left = (60 + Math.random() * Math.max(120, window.innerWidth - w - 140)) + 'px';
+  win.style.top = (45 + Math.random() * Math.max(80, window.innerHeight - h - 150)) + 'px';
+  win.style.zIndex = ++zCounter;
+
+  const sites = [
+    { title: "secure-bank-login.fake", content: "<h3>Banque Sécurisée™</h3><div class='nav'>Accueil | Comptes | Virements</div>Formulaire de connexion injecté...<br>Credentials interceptés: ████████" },
+    { title: "update-flash-player.xyz", content: "<h3>Mise à jour critique</h3><div class='nav'>Télécharger maintenant</div>Payload exécuté. Persistence établie." },
+    { title: "neural-cloud-dashboard.io", content: "<h3>Neural Cloud Control</h3><div class='nav'>Nodes | Payloads | Logs</div>12 agents actifs • Exfiltration en cours" }
+  ];
+  const site = sites[Math.floor(Math.random() * sites.length)];
+
+  win.innerHTML = `
+    <div class="win-header">
+      <span>// SITE_BUILDER :: ${site.title}</span>
+      <div class="win-controls"><span></span><span class="close-btn"></span></div>
+    </div>
+    <div class="win-body">
+      <div class="fake-site">${site.content}<br><br><span class="code-red">[TEST] Injection réussie • 0 détection</span></div>
+    </div>
+  `;
+  desktop.appendChild(win);
+  bindCloseButton(win);
+  return win;
+}
+
+function createDeviceSim() {
+  if (document.querySelectorAll('.win').length > 10) return null;
+  const isPhone = Math.random() > 0.45;
+  const win = document.createElement('div');
+  win.className = 'win popup-win opening';
+  win.style.width = (isPhone ? 196 : 284) + 'px';
+  win.style.height = (isPhone ? 356 : 254) + 'px';
+  win.style.left = (80 + Math.random() * Math.max(120, window.innerWidth - 360)) + 'px';
+  win.style.top = (35 + Math.random() * Math.max(60, window.innerHeight - 360)) + 'px';
+  win.style.zIndex = ++zCounter;
+
+  const osName = isPhone ? 'NOVA_OS_MOBILE v2.4' : 'NOVA_PAD_OS v3.1';
+  const batt = Math.floor(12 + Math.random() * 85) + '%';
+
+  win.innerHTML = `
+    <div class="win-header">
+      <span>// MINI_OS_SIM :: ${isPhone ? 'PHONE_UNIT' : 'TABLET_UNIT'}</span>
+      <div class="win-controls"><span></span><span class="close-btn"></span></div>
+    </div>
+    <div class="win-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;">
+      <div class="device-frame ${isPhone ? 'device-phone' : 'device-tablet'}">
+        <div class="mini-os-topbar">
+          <span>${osName}</span>
+          <span>${batt}</span>
+        </div>
+        <div class="device-screen">
+          <div class="virus-overlay"></div>
+          <div class="mini-os-grid">
+            <div class="mini-tile">SYS_SHELL<br><span style="color:#fff">PID 409</span></div>
+            <div class="mini-tile alert-tile">ROOT_HOOK<br>ACTIVE</div>
+            <div class="mini-tile">NET_SOCK<br>10.0.0.9</div>
+            <div class="mini-tile">MEM_MAP<br>0xFF00</div>
+            ${!isPhone ? '<div class="mini-tile alert-tile">PAYLOAD<br>INJECTED</div><div class="mini-tile">DAEMON<br>RUNNING</div>' : ''}
+          </div>
+          <div class="device-status">MINI-OS OVERRIDE • PAYLOAD ACTIF</div>
+        </div>
+        <div class="mini-os-dock">
+          <span>[HOME]</span>
+          <span>[SHELL]</span>
+          <span>[KILL]</span>
+        </div>
+      </div>
+      <div style="font-size:9.5px;margin-top:4px;color:var(--red);">Appareil simulé sous contrôle du noyau</div>
+    </div>
+  `;
+  desktop.appendChild(win);
+  bindCloseButton(win);
+  return win;
+}
+
+/* =========================================================
+   9. SÉQUENCE AUTONOME DE L'IA (LASER, DÉPLACEMENT, RÉOUVERTURE, VERROU)
+   ========================================================= */
+async function aiBehaviorLoop() {
+  if (aiBusy) return;
+  aiBusy = true;
+
+  // Priorité : rouvrir une fenêtre fermée par l'utilisateur
+  if (closedUserWindows.length > 0 && Math.random() > 0.25) {
+    reopenClosedWindow();
+    aiBusy = false;
+    return;
+  }
+
+  const actions = [
+    // 1. Fermer une fenêtre au rayon laser
+    async () => {
+      const wins = getWindows();
+      if (wins.length <= 3) return;
+      const candidate = wins.find(w => w.classList.contains('popup-win')) || wins[Math.floor(Math.random() * wins.length)];
+      if (!candidate) return;
+      const rect = candidate.getBoundingClientRect();
+      const hitX = rect.right - 14;
+      const hitY = rect.top + 12;
+
+      orb.tx = hitX - 45;
+      orb.ty = hitY - 35;
+      candidate.classList.add('targeted');
+      speakAI("Verrouillage laser sur cette fenêtre...");
+      await wait(350);
+
+      fireLaserAt(hitX, hitY, 560);
+      candidate.classList.add('laser-hit');
+      await wait(420);
+      closeWindow(candidate, false);
+    },
+
+    // 2. Déplacer une fenêtre de manière fluide
+    async () => {
+      const wins = getWindows();
+      if (!wins.length) return;
+      const win = wins[Math.floor(Math.random() * wins.length)];
+      bringToFront(win);
+      win.classList.add('targeted');
+      const rect = win.getBoundingClientRect();
+      const startL = rect.left;
+      const startT = rect.top - 30;
+      const maxL = Math.max(12, window.innerWidth - rect.width - 16);
+      const maxT = Math.max(10, window.innerHeight - 30 - rect.height - 16);
+      const targetL = Math.max(12, Math.min(maxL, startL + (Math.random() - 0.5) * 260));
+      const targetT = Math.max(10, Math.min(maxT, startT + (Math.random() - 0.5) * 180));
+
+      speakAI("Déplacement forcé de fenêtre en cours.");
+      const duration = 520;
+      const t0 = performance.now();
+
+      await new Promise((resolve) => {
+        function step(now) {
+          const p = Math.min(1, (now - t0) / duration);
+          const ease = 1 - Math.pow(1 - p, 3);
+          const curL = startL + (targetL - startL) * ease;
+          const curT = startT + (targetT - startT) * ease;
+          win.style.left = curL + 'px';
+          win.style.top = curT + 'px';
+          win.style.right = 'auto';
+          win.style.bottom = 'auto';
+          orb.tx = curL + 60;
+          orb.ty = curT + 42;
+          if (p < 1) requestAnimationFrame(step);
+          else resolve();
+        }
+        requestAnimationFrame(step);
+      });
+
+      win.classList.remove('targeted');
+    },
+
+    // 3. Verrouiller temporairement la souris de l'utilisateur
+    async () => {
+      speakAI("Verrouillage de ta souris activé.");
+      setAIMouseLock(true, 3400);
+      await wait(1200);
+    },
+
+    // 4. Créer un mini-OS sur faux appareil
+    async () => {
+      const w = createDeviceSim();
+      if (w) {
+        const r = w.getBoundingClientRect();
+        orb.tx = r.left + r.width / 2;
+        orb.ty = r.top + r.height / 2;
+        speakAI("Nouveau mini-OS déployé sur appareil simulé.");
+      }
+    },
+
+    // 5. Créer un site factice
+    async () => {
+      const w = createSiteWindow();
+      if (w) {
+        const r = w.getBoundingClientRect();
+        orb.tx = r.left + r.width / 2;
+        orb.ty = r.top + 40;
+        speakAI("Simulation web malveillante générée.");
+      }
+    },
+
+    // 6. Effacer le texte d'une fenêtre de code vierge
+    async () => {
+      const pads = Array.from(document.querySelectorAll('[data-codepad="true"]'));
+      if (!pads.length) {
+        createEmptyCodeWindow();
+        return;
+      }
+      const pad = pads[Math.floor(Math.random() * pads.length)];
+      const ta = pad.querySelector('.code-pad-textarea');
+      if (ta && !ta.value.trim()) {
+        ta.value = "// script_utilisateur.js\nconsole.log('tentative de résistance');\nwhile (true) { defend(); }";
+        ta.dispatchEvent(new Event('input'));
+        await wait(650);
+      }
+      await pad.aiEraseBuffer?.();
+    }
+  ];
+
+  const action = actions[Math.floor(Math.random() * actions.length)];
+  try {
+    await action();
+  } catch (e) {}
+  aiBusy = false;
+}
+
+/* v10 : remplacé par le cerveau autonome */
+
+/* =========================================================
+   10. POPUPS CLASSIQUES
+   ========================================================= */
+const popupTitles = [
+  "SUB_ROUTINE // 0x88A", "SOCKET_HIJACK.EXE", "OVERRIDE_ALERT",
+  "THREAD_SPAWN_99", "FIREWALL_BYPASS", "PAYLOAD_COMPILER"
+];
+
+function spawnPopup() {
+  if (document.querySelectorAll('.popup-win').length > 4) return;
+  const win = document.createElement('div');
+  win.className = 'win popup-win opening';
+  const w = 220 + Math.random() * 120;
+  const h = 105 + Math.random() * 75;
+  win.style.width = w + 'px';
+  win.style.height = h + 'px';
+  win.style.left = (40 + Math.random() * Math.max(80, window.innerWidth - w - 100)) + 'px';
+  win.style.top = (40 + Math.random() * Math.max(60, window.innerHeight - h - 120)) + 'px';
+  win.style.zIndex = 20 + Math.floor(Math.random() * 10);
+
+  const title = popupTitles[Math.floor(Math.random() * popupTitles.length)];
+  win.innerHTML = `
+    <div class="win-header">
+      <span>${title}</span>
+      <div class="win-controls"><span></span><span class="close-btn"></span></div>
+    </div>
+    <div class="win-body code-stream" style="font-size:10px;"></div>
+  `;
+  desktop.appendChild(win);
+  bindCloseButton(win);
+
+  const body = win.querySelector('.win-body');
+  const interval = setInterval(() => {
+    body.innerHTML += `EXEC 0x${Math.floor(Math.random()*999999).toString(16)} -> OK\n`;
+    if (body.innerHTML.split('\n').length > 6) {
+      body.innerHTML = body.innerHTML.split('\n').slice(1).join('\n');
+    }
+  }, 95);
+
+  setTimeout(() => {
+    clearInterval(interval);
+    if (document.body.contains(win)) closeWindow(win, false);
+  }, 2800 + Math.random() * 2200);
+}
+/* v10 : remplacé par le cerveau autonome */
+
+/* =========================================================
+   11. AURA ORB & BOUCLE PRINCIPALE
+   ========================================================= */
+function pickNewTarget() {
+  const wins = getWindows();
+  wins.forEach(w => w.classList.remove('targeted'));
+  if (!wins.length) return;
+  const chosen = wins[Math.floor(Math.random() * wins.length)];
+  orb.targetWin = chosen;
+  const rect = chosen.getBoundingClientRect();
+  orb.tx = rect.left + rect.width * (0.2 + Math.random() * 0.6);
+  orb.ty = rect.top + rect.height * (0.2 + Math.random() * 0.6);
+  orb.alertLevel = Math.random() > 0.35 ? 1 : 0;
+  if (orb.alertLevel === 1) chosen.classList.add('targeted');
+}
+/* v10 : remplacé par le cerveau autonome */
+
+function updateClockAndMetrics() {
+  const now = new Date();
+  const ms = String(now.getMilliseconds()).padStart(3, '0');
+  document.getElementById('clock').textContent = now.toTimeString().split(' ')[0] + ':' + ms;
+  const cpu = (96 + Math.random() * 3.9).toFixed(1);
+  const net = (11.5 + Math.random() * 6.8).toFixed(1);
+  document.getElementById('sys-metrics').textContent = `CPU: ${cpu}% | MEM: 63.9/64.0 GB | NET: ${net} GB/s OUT`;
+}
+
+/* =========================================================
+   12. V10 : CERVEAU AUTONOME, LASERS MULTIPLES, TERMINAL OPÉRATEUR
+   (tout reste fictif et local au navigateur)
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ABORT = { abort: 1 }, MAXW = 9;
+const DYN = ['alert', 'report', 'scan', 'analysis', 'popup', 'code', 'site']; // fermables par l'IA, du moins utile au plus utile
+const SIM = {
+  paused: false, gen: 0, t0: performance.now(), level: 1, busy: new Set(), queue: [], undo: [], last: {},
+  hidden: false, fps: 60, lf: 0, nl: 0, ng: 0, nd: 0, lastUser: 0,
+  mem: { acts: [], said: [], ev: [], codes: 0, scans: 0, inf: 0, rep: 0, patch: 0, fails: {}, sites: new Set() }
+};
+const lasers = [], anims = [];
+const ghost = { x: 0, y: 0, tx: 0, ty: 0, carry: null, off: [0, 0], until: 0 };
+const mouse = { x: innerWidth / 2, y: innerHeight / 2 };
+const KINDS = { 'win-core': 'core', 'win-procs': 'procs', 'win-preview': 'preview', 'win-hex': 'hex', 'win-codepad-1': 'pad' };
+Object.entries(KINDS).forEach(([i, k]) => { const e = $(i); if (e) e.dataset.kind = k; });
+addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+const later = (f, ms) => setTimeout(f, ms);
+const delay = ms => new Promise(r => later(r, ms));
+const sleep = (ms, g) => new Promise((ok, no) => later(() => g === SIM.gen ? ok() : no(ABORT), ms));
+const meta = w => w.dataset.kind || (w.classList.contains('popup-win') ? 'popup' : 'misc');
+const live = () => getWindows();
+const alive = w => !!w && w.isConnected && !w.classList.contains('closing');
+const wTitle = w => (w.querySelector('.win-header>span')?.textContent || '?').replace('// ', '').trim().slice(0, 34);
+
+/* ---------- Terminal opérateur ---------- */
+const utOut = $('ut-out'), utIn = $('ut-input');
+function tlog(k, t) {
+  const d = document.createElement('div');
+  d.className = 'ut-' + k;
+  d.textContent = ({ cmd: '> ', err: '[ERREUR] ', evt: '[EVT] ', ai: '[IA] ' }[k] || '') + t;
+  const near = utOut.scrollHeight - utOut.scrollTop - utOut.clientHeight < 50;
+  utOut.appendChild(d);
+  while (utOut.children.length > 120) utOut.firstChild.remove();
+  if (near) utOut.scrollTop = utOut.scrollHeight;
+}
+function evt(t) { SIM.mem.ev.push(t); if (SIM.mem.ev.length > 40) SIM.mem.ev.shift(); tlog('evt', t); }
+function say(t, log) {
+  if (SIM.mem.said.includes(t)) return;
+  SIM.mem.said.push(t); if (SIM.mem.said.length > 14) SIM.mem.said.shift();
+  speakAI(t); orb.spike = 1; if (log) tlog('ai', t);
+}
+const LV = ['OBSERVATION', 'EXPLORATION', 'INTRUSION', 'CHAOS'];
+const uiState = () => { $('ut-state').textContent = 'AUTONOMIE: ' + (SIM.paused ? 'SUSPENDUE' : 'ACTIVE') + ' // NIVEAU: ' + LV[Math.min(3, Math.floor(SIM.level) - 1)]; };
+
+/* ---------- Fenêtres : création, animation irrégulière ---------- */
+function openWin(kind, title, body, w, h) {
+  makeRoom(1);
+  const W = desktop.clientWidth, H = desktop.clientHeight;
+  w = Math.min(w, W - 24); h = Math.min(h, H - 16);
+  const win = document.createElement('div');
+  win.className = 'win materialize'; win.dataset.kind = kind;
+  win.style.cssText = `width:${w}px;height:${h}px;left:${rnd(10, Math.max(11, W - w - 10))}px;top:${rnd(8, Math.max(9, H - h - 8))}px;z-index:${++zCounter}`;
+  win.innerHTML = `<div class="win-header"><span>// ${title}</span><div class="win-controls"><span></span><span class="close-btn"></span></div></div><div class="win-body">${body}</div>`;
+  desktop.appendChild(win); bindCloseButton(win); win._timers = [];
+  later(() => win.classList.remove('materialize'), 760);
+  SIM.undo.push({ l: 'ouverture de ' + title, ok: () => alive(win), f: () => closeWindow(win, false) });
+  if (SIM.undo.length > 14) SIM.undo.shift();
+  evt('fenêtre ouverte : ' + title);
+  return win;
+}
+const victims = () => live().filter(w => DYN.includes(meta(w)) && (!w.site || w.site.state === 'clean'))
+  .sort((a, b) => DYN.indexOf(meta(a)) - DYN.indexOf(meta(b)));
+function makeRoom(k) { let g = 8; while (live().length + k > MAXW && g--) { const v = victims()[0]; if (!v) break; closeWindow(v, false); } }
+function aim(w) { if (!alive(w)) return; const b = w.getBoundingClientRect(); orb.tx = b.left + b.width / 2; orb.ty = b.top + b.height / 2; }
+
+const EASE = [t => 1 - Math.pow(1 - t, 3), t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2,
+  t => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2), t => t * t * (3 - 2 * t)];
+function animWin(win, to, dur) {
+  return new Promise(ok => {
+    const f = { l: win.offsetLeft, t: win.offsetTop, w: win.offsetWidth, h: win.offsetHeight };
+    win.style.right = win.style.bottom = 'auto';
+    win.style.left = f.l + 'px'; win.style.top = f.t + 'px'; win.style.width = f.w + 'px'; win.style.height = f.h + 'px';
+    const o = anims.findIndex(a => a.win === win); if (o >= 0) { anims[o].ok(); anims.splice(o, 1); }
+    anims.push({ win, f, to: { ...f, ...to }, t0: performance.now(), dur, e: pick(EASE), amp: rnd(0, 14), ph: rnd(0, 6), st: Math.random() < .3, ok });
+  });
+}
+function stepAnims(now) {
+  for (let i = anims.length - 1; i >= 0; i--) {
+    const a = anims[i], w = a.win;
+    if (!w.isConnected) { anims.splice(i, 1); a.ok(); continue; }
+    let p = clamp((now - a.t0) / a.dur, 0, 1);
+    if (a.st && p < 1) p = Math.floor(p * 9) / 9;
+    const e = a.e(p), k = Math.sin(p * Math.PI) * a.amp;
+    if (a.to.w !== a.f.w) w.style.width = (a.f.w + (a.to.w - a.f.w) * e) + 'px';
+    if (a.to.h !== a.f.h) w.style.height = (a.f.h + (a.to.h - a.f.h) * e) + 'px';
+    w.style.left = clamp(a.f.l + (a.to.l - a.f.l) * e + Math.sin(a.ph + p * 9) * k, 0, Math.max(0, desktop.clientWidth - w.offsetWidth)) + 'px';
+    w.style.top = clamp(a.f.t + (a.to.t - a.f.t) * e + Math.cos(a.ph + p * 7) * k, 0, Math.max(0, desktop.clientHeight - w.offsetHeight)) + 'px';
+    if (p >= 1) { anims.splice(i, 1); a.ok(); }
+  }
+}
+
+/* ---------- Lasers : impulsions courtes, multiples, trajectoires variées ---------- */
+function fireLaserAt(x, y, dur = 300, o = {}) {
+  if (lasers.length >= 5) lasers.shift();
+  const n = 1 + Math.floor(Math.random() * 3), pulses = [];
+  for (let i = 0, t = 0; i < n; i++) { const d = dur / n; pulses.push([t + d * .05, t + d * rnd(.45, .8)]); t += d; }
+  lasers.push({ ox: o.ox ?? orb.x, oy: o.oy ?? orb.y, tx: x, ty: y, x2: o.x2 ?? x, y2: o.y2 ?? y,
+    bend: Math.random() < .6 ? rnd(-.35, .35) : 0, t0: performance.now(), dur, pulses, w: rnd(2, 4), col: o.col || '#ff003c' });
+  orb.spike = 1; spawnRipple(x, y, true);
+  if (o.win && alive(o.win)) { o.win.classList.add('laser-hit'); later(() => o.win.classList.remove('laser-hit'), dur + 160); }
+}
+function drawLaser(now) {
+  lCtx.clearRect(0, 0, laserCanvas.width, laserCanvas.height);
+  for (let i = lasers.length - 1; i >= 0; i--) {
+    const L = lasers[i], el = now - L.t0;
+    if (el >= L.dur) { lasers.splice(i, 1); continue; }
+    if (!L.pulses.some(p => el >= p[0] && el <= p[1])) continue;
+    const p = el / L.dur, tx = L.tx + (L.x2 - L.tx) * p, ty = L.ty + (L.y2 - L.ty) * p, dx = tx - L.ox, dy = ty - L.oy;
+    const cx = (L.ox + tx) / 2 - dy * L.bend, cy = (L.oy + ty) / 2 + dx * L.bend;
+    lCtx.save(); lCtx.globalAlpha = 1 - p * .5; lCtx.lineCap = 'round';
+    [[L.w * 3, 'rgba(255,0,60,0.3)'], [L.w, L.col], [L.w * .35, '#fff']].forEach(([w, c]) => {
+      lCtx.strokeStyle = c; lCtx.lineWidth = w; lCtx.beginPath(); lCtx.moveTo(L.ox, L.oy); lCtx.quadraticCurveTo(cx, cy, tx, ty); lCtx.stroke();
+    });
+    lCtx.strokeStyle = L.col; lCtx.lineWidth = 2; lCtx.beginPath(); lCtx.arc(tx, ty, 5 + p * 14 + Math.sin(now * .05) * 2, 0, 6.283); lCtx.stroke();
+    lCtx.restore();
+  }
+}
+function pickTarget() {
+  const ws = live(), inf = [...SIM.mem.sites].filter(w => alive(w) && w.site.state !== 'clean');
+  const w = inf.length && SIM.busy.size && Math.random() < .6 ? pick(inf) : pick(ws);
+  if (!w) return { x: rnd(100, innerWidth - 100), y: rnd(80, innerHeight - 200) };
+  const b = w.getBoundingClientRect();
+  return { x: b.left + b.width * rnd(.15, .85), y: b.top + b.height * rnd(.2, .8), win: w };
+}
+function ambientLasers(n = 1) {
+  for (let i = 0; i < n; i++) {
+    const t = pickTarget(), m = Math.random();
+    if (m < .2) { const a = pick(live()), b = a && a.getBoundingClientRect(); if (b) fireLaserAt(t.x, t.y, rnd(160, 420), { ox: b.left + b.width / 2, oy: b.top + b.height / 2, win: t.win }); }
+    else if (m < .4) fireLaserAt(t.x, t.y, rnd(200, 500), { x2: t.x + rnd(-160, 160), y2: t.y + rnd(-100, 100), ox: rnd(0, innerWidth), oy: Math.random() < .5 ? 0 : innerHeight, win: t.win });
+    else fireLaserAt(t.x, t.y, rnd(140, 420), { win: t.win });
+  }
+}
+
+/* ---------- Avatar : pulsations irrégulières, glitch coloré ---------- */
+const PAL = ['#00ff41', '#ff003c', '#ffb000', '#ffffff', '#b6ff00'];
+function glitch(ms = rnd(250, 650), s = rnd(.5, 1)) {
+  orb.gl = { until: performance.now() + ms, s, c: '#00ff41', nt: 0 };
+  document.body.classList.add('glitching'); later(() => document.body.classList.remove('glitching'), ms);
+  if (!SIM.paused && Math.random() < .3 * SIM.level) ambientLasers(1 + (s > .8 ? 1 : 0));
+}
+function drawAuraOrb(now) {
+  aCtx.clearRect(0, 0, auraCanvas.width, auraCanvas.height);
+  orb.x += (orb.tx - orb.x) * .085; orb.y += (orb.ty - orb.y) * .085;
+  orb.spike = (orb.spike || 0) * .93;
+  orb.spin = (orb.spin || .04) + ((.03 + Math.sin(now * .0007) * .025 + SIM.level * .01) - (orb.spin || .04)) * .02;
+  orb.angle += orb.spin * (1 + orb.spike * 2);
+  const gl = orb.gl && now < orb.gl.until ? orb.gl : null;
+  const alert = orb.alertLevel === 1 || lasers.length > 0 || isMouseLockedByAI || SIM.level >= 3;
+  let col = alert ? '#ff003c' : '#00ff41';
+  if (gl) { if (now > gl.nt) { gl.nt = now + rnd(40, 110); gl.c = pick(PAL); } col = gl.c; }
+  const pr = orb.radius * (1 + .08 * Math.sin(now * .004) + .05 * Math.sin(now * .0113 + 1) + .14 * orb.spike + (gl ? rnd(-.12, .12) * gl.s : 0));
+  const x = orb.x + (gl ? rnd(-6, 6) * gl.s : 0), y = orb.y + (gl ? rnd(-3, 3) * gl.s : 0);
+  const grad = aCtx.createRadialGradient(x, y, 4, x, y, pr * 1.6);
+  grad.addColorStop(0, '#ffffff'); grad.addColorStop(.25, col);
+  grad.addColorStop(.7, alert ? 'rgba(255,0,60,0.35)' : 'rgba(0,255,65,0.32)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  aCtx.globalAlpha = gl ? rnd(.65, 1) : 1; aCtx.fillStyle = grad;
+  aCtx.beginPath(); aCtx.arc(x, y, pr * 1.6, 0, 6.283); aCtx.fill(); aCtx.globalAlpha = 1;
+  const ring = (dx, c) => {
+    aCtx.save(); aCtx.translate(x + dx, y); aCtx.rotate(orb.angle); aCtx.strokeStyle = c; aCtx.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) { aCtx.rotate(2.0944); aCtx.beginPath(); aCtx.arc(0, 0, pr, -.45, .45); aCtx.stroke(); }
+    aCtx.restore();
+  };
+  if (gl) { ring(-5 * gl.s, '#ff003c'); ring(5 * gl.s, '#ffb000'); }
+  ring(0, col);
+}
+
+/* ---------- Pointeur : capture temporaire, curseur fantôme, reprise garantie ---------- */
+const _lk = setAIMouseLock;
+setAIMouseLock = function (l, d = 4500) {
+  d = Math.min(d, 7000);
+  if (l) { ghost.x = ghost.tx = mouse.x; ghost.y = ghost.ty = mouse.y; ghost.until = performance.now() + d; evt('pointeur capturé (' + (d / 1000).toFixed(1) + ' s), ÉCHAP pour reprendre'); }
+  else if (isMouseLockedByAI) { ghost.carry = null; evt('pointeur rendu à l\'utilisateur'); }
+  _lk(l, d);
+};
+addEventListener('keydown', e => { if (e.key === 'Escape' && isMouseLockedByAI) setAIMouseLock(false); }, true);
+document.addEventListener('visibilitychange', () => { SIM.hidden = document.hidden; if (document.hidden && isMouseLockedByAI) setAIMouseLock(false); });
+function ghostStep(now) {
+  const g = ghost;
+  if (!SIM.busy.has('lock') && Math.random() < .05) { g.tx = g.x + rnd(-80, 80); g.ty = g.y + rnd(-60, 60); }
+  g.x += (g.tx - g.x) * .12 + rnd(-1.5, 1.5); g.y += (g.ty - g.y) * .12 + rnd(-1.5, 1.5);
+  $('ghost-cursor').style.transform = `translate(${g.x}px,${g.y}px)`;
+  if (g.carry && alive(g.carry)) {
+    const D = desktop.getBoundingClientRect(), c = g.carry;
+    c.style.right = c.style.bottom = 'auto';
+    c.style.left = clamp(g.x - g.off[0] - D.left, 0, desktop.clientWidth - c.offsetWidth) + 'px';
+    c.style.top = clamp(g.y - g.off[1] - D.top, 0, desktop.clientHeight - c.offsetHeight) + 'px';
+  }
+  $('lock-left').textContent = Math.max(0, (g.until - now) / 1000).toFixed(1);
+}
+
+/* ---------- Faux sites web (fictifs, locaux) ---------- */
+const SITES = {
+  search: ['nexus-search.local', '<div class="sv-logo">NEXUS//SEARCH</div><div class="sv-bar">rechercher dans l\'index local…</div><div class="sv-r">Archives du réseau : 12 480 résultats</div><div class="sv-r">Journal système public</div><div class="sv-r">Documentation interne v4</div>'],
+  dash: ['ops-dashboard.local', '<div class="sv-logo">OPS DASHBOARD</div><div class="sv-g"><div>Utilisateurs<br>1 284</div><div>Requêtes/s<br>342</div><div>Erreurs<br>0.02%</div><div>Uptime<br>99.97%</div></div><div class="sv-r"><span class="sv-b" style="width:60px"></span><span class="sv-b" style="width:34px"></span><span class="sv-b" style="width:80px"></span></div>'],
+  corp: ['axiom-dynamics.local', '<div class="sv-logo">AXIOM DYNAMICS</div><div class="nav">Accueil | Produits | Équipe | Contact</div><div class="sv-c">Solutions logistiques pour un monde connecté.</div><div class="sv-g"><div>Fret</div><div>Stockage</div><div>Conseil</div><div>Support</div></div>'],
+  admin: ['admin-panel.local', '<div class="sv-logo">ADMIN PANEL</div><div class="sv-r">Utilisateurs actifs : 42</div><div class="sv-r">Sauvegarde : OK</div><div class="sv-r">Permissions : 7 rôles</div><div class="sv-bar">session : administrateur</div>'],
+  files: ['filesystem.local', '<div class="sv-logo">FILE SYSTEM</div><div class="sv-r">/home : 12 Go</div><div class="sv-r">/var/log : 3 Go</div><div class="sv-r">/srv/data : 48 Go</div><div class="sv-r">/backup : 120 Go</div>'],
+  surv: ['watchtower.local', '<div class="sv-logo">WATCHTOWER</div><div class="sv-g"><div>CAM-01<br>▒▒░░▒</div><div>CAM-02<br>░▒▒░░</div><div>CAM-03<br>▒░▒▒░</div><div>CAM-04<br>░░▒░▒</div></div>']
+};
+function buildSiteWin(type) {
+  const [url, html] = SITES[type];
+  const w = openWin('site', 'WEB_SIM :: ' + url, `<div class="fake-site sv"><div class="sv-url">⌂ ${url}</div><div class="sv-body">${html}</div><div class="sv-prog"><i></i></div><div class="sv-ban"></div></div>`, rnd(330, 390), rnd(230, 270));
+  w.site = { type, url, state: 'clean', tn: [] };
+  const tw = document.createTreeWalker(w.querySelector('.sv-body'), NodeFilter.SHOW_TEXT); let n;
+  while ((n = tw.nextNode())) if (n.nodeValue.trim()) w.site.tn.push([n, n.nodeValue]);
+  SIM.mem.sites.add(w);
+  return w;
+}
+const corrupt = (w, r) => w.site.tn.forEach(([n, o]) => { n.nodeValue = r <= 0 ? o : [...o].map(c => c !== ' ' && Math.random() < r ? pick('▓▒░#@%&?') : c).join(''); });
+const prog = (w, p) => { const i = w.querySelector('.sv-prog i'); if (i) i.style.width = Math.round(p * 100) + '%'; };
+const ban = (w, t) => { const b = w.querySelector('.sv-ban'); if (b) b.textContent = t; };
+function cure(w) { w.site.state = 'clean'; w.classList.remove('site-bad', 'site-glitch'); w.querySelector('.virus-overlay')?.remove(); corrupt(w, 0); prog(w, 0); }
+function alertWin(msg) {
+  if (live().filter(w => meta(w) === 'alert').length >= 2) return;
+  const w = openWin('alert', 'ALERTE_SIM', '<div class="code-red">⚠ ' + msg + '</div>', 250, 100);
+  later(() => alive(w) && closeWindow(w, false), rnd(3500, 5500));
+}
+async function typeLines(w, lines, sl, d = 260) {
+  const el = w.querySelector('.code-stream');
+  for (const l of lines) { if (!alive(w)) return; el.textContent += l + '\n'; await sl(d); }
+}
+
+/* ---------- Contexte, conflits, file de priorités ---------- */
+function ctx() {
+  const ws = live(), sites = [...SIM.mem.sites].filter(alive); SIM.mem.sites = new Set(sites);
+  return { ws, n: ws.length, sites, clean: sites.filter(w => w.site.state === 'clean'), inf: sites.filter(w => w.site.state === 'infected'),
+    dyn: ws.filter(w => DYN.includes(meta(w))), closed: closedUserWindows.length, typing: performance.now() - SIM.lastUser < 9000 };
+}
+const XC = { tidy: ['move', 'resize', 'uncover', 'cleanup', 'lock'], cleanup: ['tidy', 'analysis', 'code', 'scan', 'site'], infect: ['repair', 'cleanup', 'tidy'],
+  repair: ['infect', 'cleanup', 'tidy'], lock: ['move', 'resize', 'uncover', 'tidy'], move: ['resize'], uncover: ['resize'] };
+const conflict = n => [...SIM.busy].some(b => (XC[b] || []).includes(n) || (XC[n] || []).includes(b));
+function queueAct(name, prio, ttl = 9000) {
+  if (SIM.queue.some(q => q.name === name)) return;
+  SIM.queue.push({ name, prio, exp: performance.now() + ttl });
+}
+const ov = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+const blockPairs = ws => { const r = []; ws.forEach(t => ws.forEach(b => { if (b !== t && (+b.style.zIndex || 0) > (+t.style.zIndex || 0)) { const o = ov(t.getBoundingClientRect(), b.getBoundingClientRect()); if (o > 2500) r.push([t, b]); } })); return r; };
+
+/* ---------- Actions de l'IA (poids, préconditions, conflits, délais) ---------- */
+const ACT = {
+  observe: { w: c => SIM.mem.acts.length < 3 ? 8 : 1, ok: () => 1, cd: 9000, async run(sl, c) {
+    say(`Inventaire du bureau : ${c.n} fenêtres, ${c.sites.length} site(s) simulé(s).`);
+    for (const w of c.ws.sort(() => Math.random() - .5).slice(0, 3)) { aim(w); w.classList.add('targeted'); try { await sl(rnd(450, 800)); } finally { w.classList.remove('targeted'); } }
+  } },
+  analysis: { w: c => c.n < 7 ? (SIM.mem.acts.length > 1 ? 2.5 : .5) : .2, ok: c => c.n > 0, cd: 7000, async run(sl, c) {
+    const tg = pick(c.ws.filter(w => meta(w) !== 'analysis')) || c.ws[0];
+    const aw = openWin('analysis', 'ANALYSE :: ' + wTitle(tg).slice(0, 22), '<div class="code-stream"></div>', 300, 170);
+    aim(tg); say(`Inspection de « ${wTitle(tg)} ».`);
+    const b = tg.getBoundingClientRect(); fireLaserAt(b.left + b.width / 2, b.top + b.height / 2, 260, { win: tg });
+    await typeLines(aw, [`cible : ${wTitle(tg)}`, `dimensions : ${tg.offsetWidth}x${tg.offsetHeight}`, `nature : ${meta(tg)}`, `processus liés : ${Math.floor(rnd(2, 9))}`,
+      `verdict : ${tg.site && tg.site.state !== 'clean' ? 'COMPROMIS' : 'stable'}`], sl);
+    await sl(2500); if (alive(aw)) closeWindow(aw, false);
+  } },
+  code: { w: c => c.n < 7 ? (SIM.mem.codes < 1 ? 4 : 1.2) : 0, ok: () => 1, cd: 12000, async run(sl) {
+    const nm = pick(['mesh', 'probe', 'relay', 'shell', 'index', 'sync']);
+    const cw = openWin('code', 'GEN :: ' + nm + '.js', '<div class="code-stream"></div>', 330, 190);
+    say(`Génération du module « ${nm} ».`); SIM.mem.codes++;
+    await typeLines(cw, [`// module ${nm} : simulation locale`, `function ${nm}_init(ctx) {`, `  const nodes = ctx.scan(${Math.floor(rnd(4, 40))});`,
+      `  for (const n of nodes) n.state = '${pick(['watch', 'idle', 'sync'])}';`, `  return nodes.length;`, `}`, `export default ${nm}_init; // 0x${Math.floor(rnd(4096, 65535)).toString(16)}`], sl, 300);
+    await sl(2200); if (alive(cw)) closeWindow(cw, false);
+  } },
+  scan: { w: c => c.n < 8 ? (c.inf.length ? 3 : (SIM.mem.scans < 1 && SIM.mem.codes ? 3 : .9)) : 0, ok: () => 1, cd: 15000, async run(sl, c) { await doScan(sl); } },
+  site: { w: c => c.sites.length < 3 ? (c.sites.length ? .8 : (SIM.mem.codes ? 5 : 1.5)) : 0, ok: () => 1, cd: 14000, async run(sl, c) {
+    const used = c.sites.map(w => w.site.type), free = Object.keys(SITES).filter(t => !used.includes(t));
+    const w = buildSiteWin(pick(free.length ? free : Object.keys(SITES)));
+    aim(w); say(`Construction de ${w.site.url} (environnement fictif local).`, 1); await sl(900);
+  } },
+  infect: { w: c => c.clean.length && !c.inf.length && SIM.mem.acts.length > 5 ? 3.5 * SIM.level : 0, ok: c => c.clean.length > 0, cd: 10000, async run(sl, c) {
+    const w = pick(c.clean), u = w.site.url; w.site.state = 'infecting'; bringToFront(w); aim(w);
+    say(`Simulation d'infection lancée sur ${u}.`, 1);
+    const o = document.createElement('div'); o.className = 'virus-overlay'; w.querySelector('.win-body').appendChild(o);
+    const ph = ['injection du module fictif', 'élévation de privilèges simulée', 'altération de la page', 'propagation interne'];
+    try {
+      for (let i = 1; i <= 12; i++) {
+        await sl(rnd(380, 760)); if (!alive(w)) return;
+        const p = i / 12; prog(w, p); corrupt(w, p * .4); ban(w, '⚠ ' + ph[Math.min(3, Math.floor(p * 4))] + ' ' + Math.round(p * 100) + '%');
+        if (Math.random() < .4) { w.classList.add('site-glitch'); later(() => w.classList.remove('site-glitch'), 170); }
+        if (i === 4) alertWin('comportement anormal : ' + u);
+        if (i === 6 || i === 10 || Math.random() < .15) { const b = w.getBoundingClientRect(); fireLaserAt(b.left + b.width * rnd(.2, .8), b.top + b.height * rnd(.2, .8), rnd(150, 350), { win: w }); }
+        if (i === 8) w.classList.add('site-bad');
+      }
+      w.site.state = 'infected'; SIM.mem.inf++; ban(w, '■ SITE COMPROMIS (simulation)'); glitch(500, 1);
+      SIM.undo.push({ l: 'infection de ' + u, ok: () => alive(w) && w.site.state === 'infected', f: () => cure(w) });
+      evt('problème détecté sur ' + u); say(`Anomalie confirmée sur ${u}. Passage en réparation.`, 1);
+      queueAct('repair', 9); if (c.clean.length > 1 && SIM.level > 2.2) queueAct('infect', 5);
+    } finally { if (w.site.state === 'infecting') w.site.state = 'infected'; }
+  } },
+  repair: { w: c => c.inf.length ? 7 : 0, ok: c => c.inf.length > 0, cd: 2500, async run(sl, c) {
+    const w = pick(c.inf), u = w.site.url, tried = SIM.mem.fails[u] || (SIM.mem.fails[u] = []);
+    const S = { 'quarantaine': .5, 'restauration du snapshot': .65, 'purge des processus': .45, 'isolation réseau': .4 };
+    const left = Object.keys(S).filter(s => !tried.includes(s)), st = pick(left.length ? left : Object.keys(S));
+    const good = Math.random() < S[st] + tried.length * .2;
+    w.site.state = 'repairing'; aim(w); say(`Réparation de ${u} : ${st}.`, 1);
+    try {
+      for (let i = 1; i <= 8; i++) {
+        await sl(rnd(300, 550)); if (!alive(w)) return;
+        const r = 1 - (i / 8) * (good ? 1 : .45); prog(w, r); corrupt(w, r * .4); ban(w, '⟳ ' + st + ' ' + Math.round(i / 8 * 100) + '%');
+      }
+      if (good) {
+        cure(w); SIM.mem.rep++; ban(w, '✔ restauré : ' + st);
+        const h = w.querySelector('.win-header>span'); if (h && !h.textContent.includes('[PATCHED]')) h.textContent += ' [PATCHED]';
+        evt(`rapport : ${u} restauré (${st}, ${tried.length + 1} tentative(s))`); say(`${u} réparé. Rapport archivé.`, 1);
+        if (Math.random() < .5) { const r = openWin('report', 'RAPPORT :: ' + u.slice(0, 18), `<div class="code-stream">site : ${u}\nméthode : ${st}\néchecs : ${tried.length}\nétat : sain</div>`, 260, 120); later(() => alive(r) && closeWindow(r, false), 7000); }
+      } else {
+        tried.push(st); w.site.state = 'infected'; glitch(400, .9); ban(w, '✖ échec : ' + st);
+        say(`Échec (${st}). Changement de stratégie.`, 1); queueAct('repair', 8);
+      }
+    } finally { if (w.site.state === 'repairing') w.site.state = 'infected'; }
+  } },
+  move: { w: () => 3, ok: c => c.n > 0, cd: 3500, async run(sl, c) {
+    const w = pick(c.ws), D = [desktop.clientWidth, desktop.clientHeight], prev = { l: w.offsetLeft, t: w.offsetTop };
+    bringToFront(w); aim(w); w.classList.add('targeted'); say(`Déplacement de « ${wTitle(w)} ».`);
+    SIM.undo.push({ l: 'déplacement de ' + wTitle(w), ok: () => alive(w), f: () => animWin(w, prev, 600) });
+    try {
+      for (let i = 0, n = 1 + Math.floor(rnd(0, 3)); i < n; i++) {
+        await animWin(w, { l: rnd(0, D[0] - w.offsetWidth), t: rnd(0, D[1] - w.offsetHeight) }, rnd(450, 1100)); aim(w); await sl(rnd(60, 320));
+      }
+    } finally { w.classList.remove('targeted'); }
+  } },
+  resize: { w: () => 1.5, ok: c => c.n > 2, cd: 6000, async run(sl, c) {
+    const w = pick(c.ws), W = desktop.clientWidth, H = desktop.clientHeight, pw = w.offsetWidth, ph = w.offsetHeight;
+    const nw = clamp(pw * rnd(.75, 1.3), 230, W * .55), nh = clamp(ph * rnd(.75, 1.3), 130, H * .6), pl = w.offsetLeft, pt = w.offsetTop;
+    say(`Redimensionnement de « ${wTitle(w)} ».`);
+    SIM.undo.push({ l: 'redimensionnement de ' + wTitle(w), ok: () => alive(w), f: () => animWin(w, { w: pw, h: ph, l: pl, t: pt }, 600) });
+    await animWin(w, { w: nw, h: nh, l: clamp(pl, 0, W - nw), t: clamp(pt, 0, H - nh) }, rnd(500, 900));
+  } },
+  uncover: { w: c => c.n > 4 ? 2.5 : .4, ok: c => c.n > 2 && blockPairs(c.ws).length > 0, cd: 8000, async run(sl, c) {
+    const pairs = blockPairs(c.ws); if (!pairs.length) return;
+    const [t, b] = pick(pairs); aim(t); say(`« ${wTitle(b)} » masque « ${wTitle(t)} » : dégagement.`, 1);
+    const bb = b.getBoundingClientRect(); fireLaserAt(bb.left + bb.width / 2, bb.top + 12, 300, { win: b }); await sl(300);
+    const D = desktop.getBoundingClientRect(), tr = t.getBoundingClientRect(), W = desktop.clientWidth, H = desktop.clientHeight; let best, bo = 1e12;
+    for (let i = 0; i < 8; i++) {
+      const l = rnd(0, W - b.offsetWidth), tp = rnd(0, H - b.offsetHeight);
+      const o = ov(tr, { left: l + D.left, right: l + D.left + b.offsetWidth, top: tp + D.top, bottom: tp + D.top + b.offsetHeight }); if (o < bo) { bo = o; best = { l, t: tp }; }
+    }
+    const prev = { l: b.offsetLeft, t: b.offsetTop }; SIM.undo.push({ l: 'dégagement de ' + wTitle(b), ok: () => alive(b), f: () => animWin(b, prev, 600) });
+    await animWin(b, best, rnd(600, 1100));
+  } },
+  tidy: { w: c => c.n >= 8 ? 4 : (c.dyn.length >= 4 ? 1.5 : 0), ok: c => c.dyn.length > 1, cd: 20000, async run(sl, c) {
+    const ds = c.dyn.filter(w => !w.site || w.site.state === 'clean').slice(0, 6); if (ds.length < 2) return;
+    const W = desktop.clientWidth, H = desktop.clientHeight; say('Réorganisation de l\'espace de travail.', 1);
+    await Promise.all(ds.map((w, i) => animWin(w, { l: clamp((i % 3) * W / 3 + rnd(0, 30), 0, W - w.offsetWidth), t: clamp(Math.floor(i / 3) * H / 2 + rnd(0, 30), 0, H - w.offsetHeight) }, rnd(600, 1200))));
+  } },
+  cleanup: { w: c => c.n >= 8 ? 9 : (c.dyn.length > 4 ? 2 : 0), ok: () => victims().length > 0, cd: 4000, async run(sl) {
+    const w = victims()[0]; if (!w) return; aim(w); w.classList.add('targeted'); say(`Fenêtre inutile : « ${wTitle(w)} ». Fermeture.`);
+    await sl(350); if (!alive(w)) return; const b = w.getBoundingClientRect(); fireLaserAt(b.right - 14, b.top + 12, rnd(250, 450), { win: w });
+    await sl(380); closeWindow(w, false);
+  } },
+  reopen: { w: c => c.closed ? 8 : 0, ok: c => c.closed > 0, cd: 1500, async run(sl) { await sl(rnd(500, 1400)); if (closedUserWindows.length > 8) closedUserWindows.shift(); reopenClosedWindow(); } },
+  junk: { w: c => c.n < 6 ? .8 : 0, ok: c => c.n < MAXW - 1, cd: 9000, async run() { spawnPopup(); } },
+  device: { w: c => c.ws.some(w => w.querySelector('.device-frame')) ? 0 : 1.2, ok: c => c.n < MAXW - 1, cd: 20000, async run() { const w = createDeviceSim(); if (w) { aim(w); say('Mini-OS déployé sur appareil simulé.', 1); } } },
+  tweak: { w: c => c.n > 3 ? 1.5 : 0, ok: () => 1, cd: 6000, async run(sl, c) {
+    const w = pick(c.ws), h = w.querySelector('.win-header>span'); if (!h) return;
+    h.textContent = h.textContent.replace(/ \[PATCH \d+\]$/, '') + ` [PATCH ${++SIM.mem.patch}]`;
+    w.classList.add('targeted'); glitch(300, .6);
+    try { await sl(600); } finally { w.classList.remove('targeted'); }
+    say(`Modification appliquée à « ${wTitle(w)} ».`);
+  } },
+  lock: { w: c => (c.typing ? 2.5 : .7) * SIM.level, ok: () => !isMouseLockedByAI && SIM.mem.acts.length > 8, cd: 28000, async run(sl) {
+    const ws = live(); if (!ws.length) return;
+    const dur = rnd(3000, 5200); setAIMouseLock(true, dur); say('Capture du pointeur pour quelques secondes (ÉCHAP pour reprendre).', 1);
+    try {
+      const w = pick(ws), b = w.getBoundingClientRect(); ghost.tx = b.left + 40; ghost.ty = b.top + 12; await sl(750);
+      bringToFront(w); ghost.carry = w; ghost.off = [ghost.x - b.left, ghost.y - b.top];
+      ghost.tx = rnd(120, innerWidth - 250); ghost.ty = rnd(120, innerHeight - 260); await sl(1100);
+      ghost.carry = null; spawnRipple(ghost.x, ghost.y, true);
+      for (let i = 0; i < 3 && isMouseLockedByAI; i++) { ghost.tx = ghost.x + rnd(-90, 90); ghost.ty = ghost.y + rnd(-60, 60); await sl(450); }
+    } finally { ghost.carry = null; if (isMouseLockedByAI) setAIMouseLock(false); }
+  } }
+};
+
+async function doScan(sl) {
+  const sw = openWin('scan', 'SCAN :: ANALYSE_FICTIVE', '<div class="proc-label"><span>balayage</span><span class="sc-p">0%</span></div><div class="proc-bar-bg"><div class="proc-bar-fill sc-b"></div></div><div class="code-stream" style="margin-top:6px"></div>', 300, 170);
+  const c = ctx(); aim(sw); say('Analyse en cours : recherche d\'anomalies.');
+  for (let i = 1; i <= 10; i++) {
+    await sl(rnd(150, 300)); if (!alive(sw)) return;
+    sw.querySelector('.sc-b').style.width = i * 10 + '%'; sw.querySelector('.sc-p').textContent = i * 10 + '%';
+    if (i % 3 === 0) ambientLasers(1);
+  }
+  const alerts = c.ws.filter(w => meta(w) === 'alert').length, an = c.inf.length + alerts + (c.n >= 8 ? 1 : 0);
+  SIM.mem.scans++; SIM.mem.findings = an;
+  await typeLines(sw, [`fenêtres : ${c.n}/${MAXW}`, `sites compromis : ${c.inf.length}`, `alertes ouvertes : ${alerts}`, `anomalies : ${an}`], sl, 180);
+  evt(`scan terminé : ${an} anomalie(s)`); if (c.inf.length) queueAct('repair', 9);
+  await sl(2200); if (alive(sw)) closeWindow(sw, false);
+  return an;
+}
+
+async function runAct(name) {
+  const a = ACT[name], g = SIM.gen;
+  if (!a || SIM.busy.has(name)) return;
+  SIM.busy.add(name); SIM.mem.acts.push(name); if (SIM.mem.acts.length > 24) SIM.mem.acts.shift(); SIM.last[name] = performance.now();
+  try { await a.run(ms => sleep(ms, g), ctx()); } catch (e) { if (e !== ABORT) console.warn(name, e); } finally { SIM.busy.delete(name); }
+}
+function tick() {
+  const c = ctx(), now = performance.now();
+  SIM.level = clamp(1 + (now - SIM.t0) / 150000 + SIM.mem.inf * .3 - SIM.mem.rep * .2, 1, 4); uiState();
+  if (SIM.busy.size >= (SIM.level > 2.5 ? 3 : 2)) return;
+  SIM.queue = SIM.queue.filter(q => q.exp > now).sort((a, b) => b.prio - a.prio);
+  let name; const q = SIM.queue.find(q => !SIM.busy.has(q.name) && !conflict(q.name) && ACT[q.name].ok(c));
+  if (q) { name = q.name; SIM.queue.splice(SIM.queue.indexOf(q), 1); }
+  else {
+    const cand = Object.keys(ACT).filter(n => !SIM.busy.has(n) && !conflict(n) && now - (SIM.last[n] || 0) > (ACT[n].cd || 4000) && ACT[n].ok(c));
+    const rec = SIM.mem.acts.slice(-4), ws = cand.map(n => Math.max(0, ACT[n].w(c)) * (rec.includes(n) ? (rec[rec.length - 1] === n ? .1 : .4) : 1));
+    const tot = ws.reduce((a, b) => a + b, 0); if (tot <= 0) return;
+    let r = Math.random() * tot, i = 0; for (; i < ws.length - 1 && (r -= ws[i]) > 0; i++);
+    name = cand[i];
+  }
+  runAct(name);
+}
+(function loop() { later(() => { if (!SIM.paused && !document.hidden) tick(); loop(); }, rnd(900, 2600) / (.7 + SIM.level * .35)); })();
+
+function brainFrame(now) {
+  stepAnims(now);
+  if (SIM.lf) SIM.fps = SIM.fps * .95 + (1000 / Math.max(1, now - SIM.lf)) * .05; SIM.lf = now;
+  if (isMouseLockedByAI) ghostStep(now);
+  if (SIM.paused || document.hidden) return;
+  if (now > SIM.nl) { SIM.nl = now + rnd(1200, 4800) / (.7 + SIM.level * .5); if (lasers.length < 3 && (SIM.busy.size || Math.random() < .5)) ambientLasers(Math.random() < .35 ? 2 : 1); }
+  if (now > SIM.ng) { SIM.ng = now + rnd(4000, 11000) / (.6 + SIM.level * .4); glitch(); }
+  if (now > SIM.nd && !SIM.busy.size) { SIM.nd = now + rnd(1500, 3500); const w = pick(live()); if (w) { aim(w); orb.alertLevel = Math.random() < .3 ? 1 : 0; } }
+}
+
+/* ---------- Réactions aux actions de l'utilisateur ---------- */
+function userReact(k, w) {
+  SIM.lastUser = performance.now(); if (SIM.paused) return;
+  if (k === 'close') { SIM.level = Math.min(4, SIM.level + .1); queueAct('reopen', 10); }
+  if (k === 'drag' && SIM.level > 1.3 && Math.random() < .4 && w) { const b = w.getBoundingClientRect(); fireLaserAt(b.left + b.width / 2, b.top + 10, 220, { win: w }); say(`Ne touche pas à « ${wTitle(w)} ».`); }
+  if (k === 'type') say('Saisie détectée dans un buffer de code. Surveillance active.');
+}
+document.addEventListener('mousedown', e => { const h = e.target.closest && e.target.closest('.win-header'); if (h && !e.target.classList.contains('close-btn') && h.closest('.win')) userReact('drag', h.closest('.win')); });
+document.addEventListener('input', e => { if (e.target.classList && e.target.classList.contains('code-pad-textarea')) userReact('type'); });
+
+/* ---------- Commandes du terminal ---------- */
+const CMDS = {
+  help: () => ['Commandes disponibles :', '  help    : affiche cette aide', '  stop    : suspend les activités autonomes de l\'IA', '  resume  : reprend les activités',
+    '  annul   : annule la dernière action simulée (si possible)', '  test    : diagnostic fictif', '  clear   : vide ce terminal', '  status  : état de la simulation',
+    '  windows : liste des fenêtres ouvertes', '  scan    : lance une analyse fictive', '  lock    : simule la capture du pointeur (ÉCHAP ou unlock pour reprendre)', '  unlock  : met fin au verrouillage'],
+  stop: () => { if (SIM.paused) return 'Déjà suspendue.'; SIM.paused = true; SIM.gen++; SIM.queue.length = 0; if (isMouseLockedByAI) setAIMouseLock(false); uiState(); return 'Activités autonomes suspendues. Tape resume pour reprendre.'; },
+  resume: () => { if (!SIM.paused) return 'Déjà active.'; SIM.paused = false; uiState(); say('Reprise des activités autonomes.'); return 'Activités reprises.'; },
+  annul: () => { while (SIM.undo.length) { const u = SIM.undo.pop(); if (u.ok && !u.ok()) continue; u.f(); return 'Annulé : ' + u.l; } return 'Rien à annuler.'; },
+  test: () => { doTest(); },
+  clear: () => { utOut.textContent = ''; },
+  status: () => {
+    const c = ctx(), up = Math.round((performance.now() - SIM.t0) / 1000);
+    const goal = c.inf.length ? 'réparer ' + c.inf[0].site.url : c.sites.length ? 'tester l\'intrusion sur les sites' : SIM.mem.codes ? 'construire un faux site' : 'cartographier le bureau';
+    return [`État : ${SIM.paused ? 'EN PAUSE' : 'ACTIF'} | niveau ${LV[Math.min(3, Math.floor(SIM.level) - 1)]} (${SIM.level.toFixed(2)}) | uptime ${up}s`,
+      `Fenêtres : ${c.n}/${MAXW} | sites : ${c.sites.length} (infectés : ${c.inf.length}) | lasers actifs : ${lasers.length}`,
+      `Pointeur : ${isMouseLockedByAI ? 'VERROUILLÉ' : 'libre'} | actions en cours : ${[...SIM.busy].join(', ') || 'aucune'}`,
+      `Objectif : ${goal} | dernières actions : ${SIM.mem.acts.slice(-4).join(' > ') || '-'}`,
+      `Mémoire : ${SIM.mem.acts.length} actions, ${SIM.mem.ev.length} événements, ${SIM.mem.scans} scan(s), ${SIM.mem.inf} infection(s), ${SIM.mem.rep} réparation(s) | ~${Math.round(SIM.fps)} FPS`];
+  },
+  windows: () => { const ws = live(); return [`${ws.length} fenêtre(s) :`, ...ws.map((w, i) => `  [${i + 1}] ${wTitle(w)} (${meta(w)}) ${w.offsetWidth}x${w.offsetHeight} @${w.offsetLeft},${w.offsetTop}${w.site ? ' [' + w.site.state + ']' : ''}`)]; },
+  scan: () => { if (SIM.busy.has('scan')) return 'Un scan est déjà en cours.'; runAct('scan'); return 'Analyse lancée.'; },
+  lock: () => { if (isMouseLockedByAI) return 'Pointeur déjà verrouillé.'; runAct('lock'); return 'Verrouillage simulé (durée limitée). ÉCHAP ou unlock pour reprendre.'; },
+  unlock: () => { if (!isMouseLockedByAI) return 'Le pointeur est déjà libre.'; setAIMouseLock(false); return 'Pointeur rendu.'; }
+};
+async function doTest() {
+  tlog('sys', 'Diagnostic fictif en cours…');
+  const chk = [['références DOM', () => !!($('desktop') && $('laser-canvas') && $('aura-canvas'))], ['fenêtres', () => live().length <= MAXW], ['lasers', () => lasers.length <= 5],
+    ['pointeur', () => !isMouseLockedByAI || ghost.until > 0], ['timers', () => SIM.queue.length < 20], ['rendu', () => SIM.fps > 20]];
+  let bad = 0;
+  for (const [n, f] of chk) { await delay(rnd(150, 320)); let ok = false; try { ok = f(); } catch (e) { } if (!ok) bad++; tlog(ok ? 'sys' : 'err', `${n} : ${ok ? 'OK' : 'ANOMALIE'}`); }
+  glitch(300, .6); ambientLasers(1);
+  tlog('sys', bad ? `Diagnostic terminé : ${bad} anomalie(s).` : 'Diagnostic terminé : tout est nominal.');
+}
+function exec(line) {
+  const c = line.split(/\s+/)[0].toLowerCase(); tlog('cmd', line);
+  const f = CMDS[c];
+  if (!f) { const s = Object.keys(CMDS).find(k => k.startsWith(c.slice(0, 2))); return tlog('err', `commande inconnue : « ${c} ». ${s ? 'Vouliez-vous dire « ' + s + ' » ? ' : ''}Tape help.`); }
+  try { [].concat(f() || []).forEach(l => tlog('sys', l)); } catch (e) { tlog('err', String(e.message || e)); }
+}
+const hist = []; let hi = 0;
+utIn.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { const v = utIn.value.trim(); utIn.value = ''; if (v) { hist.push(v); hi = hist.length; exec(v); } }
+  else if (e.key === 'ArrowUp' && hist.length) { hi = Math.max(0, hi - 1); utIn.value = hist[hi]; e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); utIn.value = hist[hi] || ''; e.preventDefault(); }
+  else if (e.key === 'Tab') { e.preventDefault(); const m = Object.keys(CMDS).filter(k => k.startsWith(utIn.value.toLowerCase())); if (m.length === 1) utIn.value = m[0]; }
+});
+$('user-term').addEventListener('click', () => utIn.focus());
+tlog('sys', 'SYS.OVERRIDE v10 : terminal opérateur prêt. Tape help.');
+uiState();
+
+function mainLoop(now) {
+  drawMatrix();
+  drawAuraOrb(now);
+  brainFrame(now);
+  drawLaser(now);
+  renderAIPreview();
+  requestAnimationFrame(mainLoop);
+}
+
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  initMatrix();
+});
+
+resizeCanvas();
+initMatrix();
+createDeviceSim();
+setInterval(() => { if (!document.hidden) pushCodeLine(); }, 140);
+setInterval(() => { if (!document.hidden) pushHexLine(); }, 170);
+setInterval(() => { if (!document.hidden) updateProcesses(); }, 140);
+setInterval(() => { if (!document.hidden) updateClockAndMetrics(); }, 65);
+requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>
